@@ -8,7 +8,8 @@ const MAX_PLAYERS = 4
 
 export function startHost(root: HTMLElement) {
   const code = makeCode()
-  const joinUrl = `${location.origin}${location.pathname}#/play/${code}`
+  const basePath = location.pathname.replace(/index\.html$/, '')
+  const joinUrl = `${location.origin}${basePath}#/play/${code}`
 
   root.innerHTML = `
     <div id="stage"></div>

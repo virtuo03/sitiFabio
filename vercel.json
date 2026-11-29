@@ -1,0 +1,15 @@
+{
+  "redirects": [
+    {
+      "source": "/host",
+      "destination": "/mini-sites/grand-slam/#/host",
+      "permanent": false
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/mini-sites/grand-slam/:path*",
+      "destination": "/mini-sites/grand-slam/index.html"
+    }
+  ]
+}

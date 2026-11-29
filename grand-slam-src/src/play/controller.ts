@@ -107,8 +107,8 @@ export function startController(root: HTMLElement, code: string) {
         <ul class="roster-list">${rows}</ul>
         ${full ? '<p class="small err">La stanza è piena: guardi la partita.</p>' : ''}
         ${me?.leader
-        ? '<button id="start" class="btn full">Avvia partita</button><p class="small">Sei il primo: avvia quando siete tutti.</p>'
-        : '<p class="small">Aspetta che il primo giocatore avvii la partita.</p>'}
+          ? '<button id="start" class="btn full">Avvia partita</button><p class="small">Sei il primo: avvia quando siete tutti.</p>'
+          : '<p class="small">Aspetta che il primo giocatore avvii la partita.</p>'}
       </div>`
     root.querySelector('#start')?.addEventListener('click', () => send('start', { id }))
   }
@@ -123,11 +123,17 @@ export function startController(root: HTMLElement, code: string) {
         <div class="pad-top">
           <span class="who">${esc(name)} · ${team === 'A' ? 'Blu' : 'Rosso'}</span>
           <span class="score" id="pscore">0 – 0</span>
-          <button id="motion" class="chip">Movimento</button>
+          <button id="motion" class="chip">🎮 Wii: OFF</button>
         </div>
         <div class="pad-msg" id="pmsg"></div>
-        <div class="zone stick" id="stick"><i class="knob" id="knob"></i><span class="hint">Muoviti</span></div>
-        <div class="zone swing" id="swing"><b>SWING</b><span class="hint">Tocca, o trascina veloce<br />nella direzione del tiro</span></div>
+        <div class="zone stick" id="stick">
+          <i class="knob" id="knob"></i>
+          <span class="hint" id="stickHint">Trascina per muoverti</span>
+        </div>
+        <div class="zone swing" id="swing">
+          <b>SWING</b>
+          <span class="hint" id="swingHint">Tocca o muovi il polso</span>
+        </div>
       </div>`
     padCleanup = setupPad()
     updatePadInfo()
@@ -150,14 +156,23 @@ export function startController(root: HTMLElement, code: string) {
     const knob = root.querySelector<HTMLElement>('#knob')!
     const swing = root.querySelector<HTMLElement>('#swing')!
     const motionBtn = root.querySelector<HTMLElement>('#motion')!
+    const stickHint = root.querySelector<HTMLElement>('#stickHint')!
+    const swingHint = root.querySelector<HTMLElement>('#swingHint')!
 
     let vx = 0
     let vy = 0
+    let tiltX = 0
+    let tiltY = 0
+    let baseBeta: number | null = null
+    let baseGamma: number | null = null
     let sentX = 0
     let sentY = 0
     let origin: { x: number; y: number; pid: number } | null = null
+    let wiiMode = false
+    let lastShot = 0
     const R = 60
 
+    // ── Joystick Touch ─────────────────────────────────────
     stick.addEventListener('pointerdown', (e) => {
       stick.setPointerCapture(e.pointerId)
       origin = { x: e.clientX, y: e.clientY, pid: e.pointerId }
@@ -190,22 +205,64 @@ export function startController(root: HTMLElement, code: string) {
     stick.addEventListener('pointerup', release)
     stick.addEventListener('pointercancel', release)
 
-    // invio movimento a ~20 Hz, solo se cambia
+    // ── Inclinazione telefono (Giroscopio / Wii Move) ──────
+    const onOrientation = (e: DeviceOrientationEvent) => {
+      if (!wiiMode || e.beta === null || e.gamma === null) return
+
+      // Calibra la posizione neutra nel momento in cui attivi la modalità Wii
+      if (baseBeta === null || baseGamma === null) {
+        baseBeta = e.beta
+        baseGamma = e.gamma
+      }
+
+      const dGamma = e.gamma - baseGamma // sinistra / destra
+      const dBeta = e.beta - baseBeta    // avanti / indietro
+
+      const deadzone = 6   // gradi di tolleranza a mano ferma
+      const maxAngle = 26  // gradi per velocità massima
+
+      const norm = (deg: number) => {
+        if (Math.abs(deg) < deadzone) return 0
+        const sign = Math.sign(deg)
+        return sign * Math.min(1, (Math.abs(deg) - deadzone) / (maxAngle - deadzone))
+      }
+
+      tiltX = norm(dGamma)
+      tiltY = -norm(dBeta) // inclinare in avanti (beta diminuisce) = corri verso la rete
+
+      // Mostra il pallino virtuale anche mentre inclini il telefono
+      if (!origin) {
+        const r = stick.getBoundingClientRect()
+        knob.style.left = r.width / 2 + tiltX * R + 'px'
+        knob.style.top = r.height / 2 - tiltY * R + 'px'
+        knob.classList.toggle('on', Math.hypot(tiltX, tiltY) > 0.05)
+      }
+    }
+
+    // Invio posizione a 20 Hz (usa touch se stai toccando, altrimenti inclinazione Wii)
     const tick = setInterval(() => {
-      if (Math.abs(vx - sentX) > 0.02 || Math.abs(vy - sentY) > 0.02) {
-        sentX = vx
-        sentY = vy
-        send('move', { id, x: +vx.toFixed(2), y: +vy.toFixed(2) })
+      const now = performance.now()
+      // Evita che lo scatto del polso durante uno swing sposti il giocatore
+      const freezeMove = wiiMode && now - lastShot < 260
+      const curX = freezeMove ? 0 : origin ? vx : wiiMode ? tiltX : 0
+      const curY = freezeMove ? 0 : origin ? vy : wiiMode ? tiltY : 0
+
+      if (Math.abs(curX - sentX) > 0.02 || Math.abs(curY - sentY) > 0.02) {
+        sentX = curX
+        sentY = curY
+        send('move', { id, x: +curX.toFixed(2), y: +curY.toFixed(2) })
       }
     }, 50)
 
     const doSwing = (power: number, aim: number) => {
+      lastShot = performance.now()
       send('swing', { id, power, aim })
-      navigator.vibrate?.(25)
+      navigator.vibrate?.(35)
       swing.classList.add('hit')
       setTimeout(() => swing.classList.remove('hit'), 180)
     }
 
+    // ── Swing Touch ────────────────────────────────────────
     let down: { t: number; x: number; y: number } | null = null
     swing.addEventListener('pointerdown', (e) => {
       swing.setPointerCapture(e.pointerId)
@@ -218,50 +275,85 @@ export function startController(root: HTMLElement, code: string) {
       const dy = e.clientY - down.y
       const dist = Math.hypot(dx, dy)
       down = null
-      if (dist < 25) return doSwing(0.6, vx) // tap: potenza media, direzione dal joystick
-      const speed = dist / dt // px/ms
+      const activeX = origin ? vx : wiiMode ? tiltX : 0
+      if (dist < 25) return doSwing(0.65, activeX)
+      const speed = dist / dt
       doSwing(Math.min(1, 0.4 + speed * 0.6), Math.max(-1, Math.min(1, dx / 120)))
     })
 
-    // Swing col movimento del telefono (facoltativo)
-    let motionOn = false
-    let lastShot = 0
+    // ── Swing Wii (frustata con accelerometro) ──────────────
     const onMotion = (e: DeviceMotionEvent) => {
+      if (!wiiMode) return
       const a = e.acceleration
       let mag = 0
-      if (a && a.x !== null) mag = Math.hypot(a.x ?? 0, a.y ?? 0, a.z ?? 0)
-      else if (e.accelerationIncludingGravity) {
+      let ax = 0
+
+      if (a && a.x !== null) {
+        ax = a.x ?? 0
+        mag = Math.hypot(ax, a.y ?? 0, a.z ?? 0)
+      } else if (e.accelerationIncludingGravity) {
         const g = e.accelerationIncludingGravity
-        mag = Math.abs(Math.hypot(g.x ?? 0, g.y ?? 0, g.z ?? 0) - 9.8)
+        ax = g.x ?? 0
+        mag = Math.abs(Math.hypot(ax, g.y ?? 0, g.z ?? 0) - 9.8)
       }
+
       const now = performance.now()
-      if (mag > 14 && now - lastShot > 600) {
-        lastShot = now
-        doSwing(Math.min(1, 0.4 + (mag - 14) / 25), vx)
+      if (mag > 12.5 && now - lastShot > 550) {
+        // Direzione del tiro: combina inclinazione attuale e direzione dello scatto
+        const swingAim = Math.max(-1, Math.min(1, tiltX * 0.6 + ax / 18))
+        const swingPower = Math.min(1, 0.45 + (mag - 12.5) / 22)
+        doSwing(swingPower, swingAim)
       }
     }
+
+    // ── Attivazione / Calibrazione Modalità Wii ────────────
     motionBtn.addEventListener('click', async () => {
-      if (motionOn) {
+      if (wiiMode) {
         removeEventListener('devicemotion', onMotion)
-        motionOn = false
+        removeEventListener('deviceorientation', onOrientation)
+        wiiMode = false
+        tiltX = 0
+        tiltY = 0
+        knob.classList.remove('on')
+        motionBtn.textContent = '🎮 Wii: OFF'
         motionBtn.classList.remove('active')
+        stickHint.textContent = 'Trascina per muoverti'
+        swingHint.textContent = 'Tocca o muovi il polso'
         return
       }
+
       const DME = DeviceMotionEvent as unknown as { requestPermission?: () => Promise<string> }
+      const DOE = DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<string> }
+
       if (DME.requestPermission) {
         const res = await DME.requestPermission().catch(() => 'denied')
         if (res !== 'granted') return
       }
+      if (DOE.requestPermission) {
+        const res = await DOE.requestPermission().catch(() => 'denied')
+        if (res !== 'granted') return
+      }
+
+      // Resetta il punto zero sull'inclinazione attuale della mano
+      baseBeta = null
+      baseGamma = null
+      wiiMode = true
+
+      addEventListener('deviceorientation', onOrientation)
       addEventListener('devicemotion', onMotion)
-      motionOn = true
+
+      motionBtn.textContent = '🎮 Wii: ON'
       motionBtn.classList.add('active')
+      stickHint.textContent = 'Inclina il telefono per correre'
+      swingHint.textContent = 'Dai un colpo di polso per tirare!'
     })
 
-    navigator.wakeLock?.request('screen').catch(() => { })
+    navigator.wakeLock?.request('screen').catch(() => {})
 
     return () => {
       clearInterval(tick)
       removeEventListener('devicemotion', onMotion)
+      removeEventListener('deviceorientation', onOrientation)
     }
   }
 

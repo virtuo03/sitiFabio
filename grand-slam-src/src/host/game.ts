@@ -185,12 +185,17 @@ export class Game {
     for (const p of this.players) {
       p.cooldown = Math.max(0, p.cooldown - dt)
       p.swingT = Math.max(0, p.swingT - dt)
-      if (p.bot) this.think(p, dt)
+
+      // Tutti i giocatori (umani e CPU) si muovono automaticamente verso la palla stile Wii Tennis;
+      // gli umani restano responsabili dello swing al momento giusto.
+      this.autoMove(p)
 
       const len = Math.hypot(p.inX, p.inY)
       const k = len > 1 ? 1 / len : 1
-      const vx = p.inX * k * p.char.speed * (p.bot ? 0.82 : 1)
-      const vz = -p.inY * k * p.char.speed * (p.bot ? 0.82 : 1)
+      // La velocità di corsa dipende dalle statistiche del personaggio (se la palla è troppo angolata non ci arriva)
+      const moveFactor = p.bot ? 0.82 : 0.9
+      const vx = p.inX * k * p.char.speed * moveFactor
+      const vz = -p.inY * k * p.char.speed * moveFactor
       p.x = clamp(p.x + vx * dt, -COURT.halfW - 1.6, COURT.halfW + 1.6)
       const z = p.z + vz * dt
       p.z = p.team === 'A' ? clamp(z, 1.3, 10.8) : clamp(z, -10.8, -1.3)
@@ -258,35 +263,71 @@ export class Game {
     }
   }
 
-  // ── CPU ──────────────────────────────────────────────────
-  private think(p: GPlayer, _dt: number) {
+  // ── Corsa automatica verso la palla (stile Wii Tennis) ───
+  private autoMove(p: GPlayer) {
     const b = this.ball
-    let tx = 0
-    let tz = p.team === 'A' ? 7.6 : -7.6
+    const mates = this.teamPlayers(p.team)
+    const idx = mates.findIndex((m) => m.id === p.id)
 
-    if (this.phase === 'serve' && p.id === this.serverId && this.timer > 1.4) {
-      this.swing(p.id, rand(-0.7, 0.7), rand(0.5, 0.8))
+    // Posizione base di riposo (al centro in singolo, divisi sinistra/destra in doppio)
+    const baseX = mates.length === 1 ? 0 : idx === 0 ? -1.9 : 1.9
+    const baseZ = p.team === 'A' ? 7.6 : -7.6
+
+    // Durante la battuta si resta fermi sulla riga di fondo
+    if (this.phase === 'serve') {
+      if (p.bot && p.id === this.serverId && this.timer > 1.4) {
+        this.swing(p.id, rand(-0.7, 0.7), rand(0.5, 0.8))
+      }
+      p.inX = 0
+      p.inY = 0
+      return
     }
-    const mistake = Math.random() < 0.14 // ogni tanto la CPU sbaglia
-    const botAim = () => (mistake ? (Math.random() < 0.5 ? -1.4 : 1.4) : rand(-0.85, 0.85))
+
+    let tx = baseX
+    let tz = baseZ
 
     if (this.phase === 'rally' && this.lastHit !== p.team) {
+      // Calcola dove atterrerà o passerà la palla
+      let landX = b.x
+      let landZ = b.z
       if (this.bounces === 0) {
         const t = (b.vy + Math.sqrt(b.vy * b.vy + 2 * G * Math.max(b.y - BALL_R, 0))) / G
-        tx = b.x + b.vx * t
-        tz = b.z + b.vz * t
-      } else {
-        tx = b.x
-        tz = b.z
+        landX = b.x + b.vx * t
+        landZ = b.z + b.vz * t
       }
-      tz = p.team === 'A' ? clamp(tz, 2.5, 10) : clamp(tz, -10, -2.5)
-      const d = Math.hypot(b.x - p.x, b.z - p.z)
-      if (d < 1.5 && b.y < 2.3 && p.cooldown <= 0 && this.bounces >= 1) {
-        this.swing(p.id, botAim(), rand(0.5, 0.9))
+
+      // In doppio (2v2), solo il compagno più vicino alla palla corre a prenderla
+      let isChaser = true
+      if (mates.length > 1) {
+        const myDist = Math.hypot(landX - p.x, landZ - p.z)
+        const otherMate = mates[1 - idx]
+        const otherDist = Math.hypot(landX - otherMate.x, landZ - otherMate.z)
+        isChaser = myDist <= otherDist
+      }
+
+      if (isChaser) {
+        // Leggero scarto laterale per colpire di fianco come con una vera racchetta
+        const sideOffset = landX >= 0 ? 0.55 : -0.55
+        tx = clamp(landX + sideOffset, -COURT.halfW - 1.2, COURT.halfW + 1.2)
+        tz = p.team === 'A' ? clamp(landZ + 0.4, 2.2, 10.2) : clamp(landZ - 0.4, -10.2, -2.2)
+      }
+
+      // Solo la CPU colpisce da sola; il giocatore umano usa il telefono come racchetta
+      if (p.bot) {
+        const mistake = Math.random() < 0.14
+        const botAim = () => (mistake ? (Math.random() < 0.5 ? -1.4 : 1.4) : rand(-0.85, 0.85))
+        const d = Math.hypot(b.x - p.x, b.z - p.z)
+        if (d < 1.5 && b.y < 2.3 && p.cooldown <= 0 && this.bounces >= 1) {
+          this.swing(p.id, botAim(), rand(0.5, 0.9))
+        }
       }
     }
-    p.inX = clamp((tx - p.x) * 3, -1, 1)
-    p.inY = clamp(-(tz - p.z) * 3, -1, 1)
+
+    const dx = tx - p.x
+    const dz = tz - p.z
+    // Zona morta di 12 cm per evitare micro-oscillazioni quando sei già sul punto giusto
+    p.inX = Math.abs(dx) < 0.12 ? 0 : clamp(dx * 2.5, -1, 1)
+    p.inY = Math.abs(dz) < 0.12 ? 0 : clamp(-dz * 2.5, -1, 1)
   }
 
   // ── Viste per rete e HUD ─────────────────────────────────

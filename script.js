@@ -1,5 +1,5 @@
 // Bottone "sorprendimi": porta a caso su uno dei mini-siti
-var projectLinks = ['./mini-sites/webgameshub/', './mini-sites/mangio-tutto/', './mini-sites/fanta-ai/'];
+var projectLinks = ['./mini-sites/webgameshub/', './mini-sites/mangio-tutto/', './mini-sites/fanta-ai/', './mini-sites/grand-slam/'];
 document.getElementById('surprise-btn').addEventListener('click', function () {
   var pick = projectLinks[Math.floor(Math.random() * projectLinks.length)];
   window.location.href = pick;

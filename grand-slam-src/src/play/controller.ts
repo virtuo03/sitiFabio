@@ -17,13 +17,15 @@ export function startController(root: HTMLElement, code: string) {
   function renderJoin() {
     root.innerHTML = `
       <div class="phone join">
-        <h1 class="logo small-logo">Grand Slam Party</h1>
-        <p class="room">Stanza <b>${code}</b></p>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem">
+          <h1 class="logo small-logo" style="margin:0">Grand Slam</h1>
+          <div class="room-badge">Stanza <b>${code}</b></div>
+        </div>
         <label class="field">Il tuo nome
-          <input id="name" maxlength="12" autocomplete="off" value="${name.replace(/"/g, '&quot;')}" />
+          <input id="name" maxlength="12" autocomplete="off" placeholder="Inserisci nome..." value="${name.replace(/"/g, '&quot;')}" />
         </label>
         <div class="chars" id="chars"></div>
-        <button id="go" class="btn">Entra in campo</button>
+        <button id="go" class="btn alt full">Entra in campo 🎾</button>
         <p class="small err" id="err"></p>
       </div>`
     const wrap = root.querySelector('#chars')!
@@ -94,17 +96,19 @@ export function startController(root: HTMLElement, code: string) {
     const me = roster.players.find((p) => p.id === id)
     const full = !me && roster.players.length >= 4
     const rows = roster.players
-      .map((p) => `<li class="slot team-${p.team}"><span class="dot" style="background:${getChar(p.character).color}"></span><span>${esc(p.name)}</span><small>${p.team === 'A' ? 'Blu' : 'Rosso'}</small></li>`)
+      .map((p) => `<li class="slot team-${p.team}"><span class="dot" style="background:${getChar(p.character).color}"></span><b>${esc(p.name)}</b><span class="tag">${p.team === 'A' ? 'BLU' : 'ROSSO'}</span></li>`)
       .join('')
     root.innerHTML = `
       <div class="phone lobby-phone">
-        <h1 class="logo small-logo">Sei dentro!</h1>
-        <p class="room">Stanza <b>${code}</b></p>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;margin-bottom:0.8rem">
+          <h1 class="logo small-logo" style="margin:0">Sei dentro!</h1>
+          <div class="room-badge">Stanza <b>${code}</b></div>
+        </div>
         <ul class="roster-list">${rows}</ul>
         ${full ? '<p class="small err">La stanza è piena: guardi la partita.</p>' : ''}
         ${me?.leader
-          ? '<button id="start" class="btn">Avvia partita</button><p class="small">Sei il primo: avvia quando siete tutti.</p>'
-          : '<p class="small">Aspetta che il primo giocatore avvii la partita.</p>'}
+        ? '<button id="start" class="btn full">Avvia partita</button><p class="small">Sei il primo: avvia quando siete tutti.</p>'
+        : '<p class="small">Aspetta che il primo giocatore avvii la partita.</p>'}
       </div>`
     root.querySelector('#start')?.addEventListener('click', () => send('start', { id }))
   }
@@ -117,7 +121,7 @@ export function startController(root: HTMLElement, code: string) {
     root.innerHTML = `
       <div class="pad team-${team}">
         <div class="pad-top">
-          <span class="who">${esc(name)} · squadra ${team === 'A' ? 'Blu' : 'Rosso'}</span>
+          <span class="who">${esc(name)} · ${team === 'A' ? 'Blu' : 'Rosso'}</span>
           <span class="score" id="pscore">0 – 0</span>
           <button id="motion" class="chip">Movimento</button>
         </div>
@@ -253,7 +257,7 @@ export function startController(root: HTMLElement, code: string) {
       motionBtn.classList.add('active')
     })
 
-    navigator.wakeLock?.request('screen').catch(() => {})
+    navigator.wakeLock?.request('screen').catch(() => { })
 
     return () => {
       clearInterval(tick)

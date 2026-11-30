@@ -1,88 +1,281 @@
-:root{
-  --bg: #120F1C;
-  --text: #fafafa;
-  --coral: #FF5D73;
-  --sky: #4FD5FF;
-  --sun: #FFC94D;
-  --lime: #C6FF3D;
-  --violet: #B98EFF;
-  --border: rgba(243,240,255,0.14);
+:root {
+  --bg: #EFECE6;
+  --surface: #FFFFFF;
+  --ink: #111111;
+  --ink-muted: #5A5751;
+  --lime: #B8F246;
+  --yellow: #FFE047;
+  --coral: #FF6B57;
+  --sky: #6EE2FF;
+  --border: 2px solid #111111;
+  --shadow-hard: 4px 4px 0px #111111;
+  --shadow-hard-lg: 7px 7px 0px #111111;
 }
 
-*{ box-sizing: border-box; }
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
 
-body{
+body {
   margin: 0;
   min-height: 100svh;
-  background: var(--bg);
-  color: var(--text);
-  font-family: 'Unbounded', sans-serif;
+  background-color: var(--bg);
+  color: var(--ink);
+  font-family: 'Space Grotesk', -apple-system, BlinkMacSystemFont, sans-serif;
+  display: flex;
+  flex-direction: column;
   overflow-x: hidden;
 }
 
-:focus-visible{
-  outline: 2px solid var(--sun);
+h1, h2, .brand, .giant-footer-word {
+  font-family: 'Anton', Impact, sans-serif;
+  text-transform: uppercase;
+  margin: 0;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ink);
   outline-offset: 3px;
 }
 
-#hero-canvas{
-  position: fixed;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  z-index: 0;
+/* ---------- Top bar ---------- */
+.top-bar {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  background: var(--surface);
+  border-bottom: var(--border);
 }
 
-.hub{
-  position: relative;
-  z-index: 1;
-  min-height: 100svh;
+.top-bar-inner {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 14px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.brand-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.brand {
+  font-size: 1.75rem;
+  line-height: 1;
+  letter-spacing: 0.01em;
+}
+
+.doodle-eyes {
+  width: 36px;
+  height: 22px;
+  flex-shrink: 0;
+}
+
+.top-tag {
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--ink-muted);
+}
+
+.random-pill {
+  font-family: 'Space Grotesk', sans-serif;
+  font-weight: 700;
+  font-size: 0.875rem;
+  background: var(--ink);
+  color: var(--surface);
+  border: var(--border);
+  padding: 9px 18px;
+  border-radius: 999px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  box-shadow: 3px 3px 0px #111111;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.12s ease, color 0.12s ease;
+}
+
+.random-pill:hover {
+  background: var(--yellow);
+  color: var(--ink);
+  transform: translate(-2px, -2px);
+  box-shadow: 5px 5px 0px #111111;
+}
+
+.random-pill:active {
+  transform: translate(2px, 2px);
+  box-shadow: 0px 0px 0px #111111;
+}
+
+/* ---------- Main Hub ---------- */
+.hub {
+  width: 100%;
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 28px 20px 44px;
+  flex: 1;
   display: flex;
   flex-direction: column;
-  align-items: center;
   justify-content: center;
-  gap: 40px;
-  text-align: center;
-  padding: 24px;
 }
 
-.logo{
-  font-weight: 800;
-  font-size: clamp(3rem, 10vw, 6rem);
-  margin: 0;
-  letter-spacing: -0.02em;
-  /* background: linear-gradient(100deg, var(--coral) 0%, var(--sun) 28%, var(--lime) 52%, var(--sky) 76%, var(--violet) 100%); */
-  color: var(--text);
-  -webkit-background-clip: text;
-  background-clip: text;
-  
+.doodle-strip {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto 12px;
 }
 
-.links{
+.doodle-strip svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.manifesto-row {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 14px;
-}
-
-.links a,
-.links button{
-  font-family: 'Unbounded', sans-serif;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  border-top: var(--border);
+  border-bottom: var(--border);
+  padding: 10px 4px;
+  margin-bottom: 32px;
+  font-size: 0.75rem;
   font-weight: 700;
-  font-size: 0.95rem;
-  color: var(--text);
-  background: rgba(255,255,255,0.04);
-  border: 1.5px solid var(--border);
-  padding: 14px 26px;
-  border-radius: 999px;
-  text-decoration: none;
-  cursor: pointer;
-  transition: transform 0.15s ease, border-color 0.15s ease;
+  letter-spacing: 0.06em;
+  color: var(--ink);
 }
 
-.links a:hover{ transform: translateY(-2px); border-color: var(--sky); }
-.links button:hover{ transform: translateY(-2px); border-color: var(--coral); }
+/* ---------- Griglia card ---------- */
+.links-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 18px;
+}
 
-@media (prefers-reduced-motion: reduce){
-  .links a, .links button{ transition: none; }
+.site-card {
+  background: var(--surface);
+  border: var(--border);
+  border-radius: 20px;
+  padding: 22px 24px;
+  text-decoration: none;
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 156px;
+  box-shadow: var(--shadow-hard);
+  transition: transform 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease;
+}
+
+.site-card:hover {
+  transform: translate(-3px, -3px);
+  box-shadow: var(--shadow-hard-lg);
+}
+
+.site-card:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0px #111111;
+}
+
+.card-sky:hover { background: var(--sky); }
+.card-lime:hover { background: var(--lime); }
+.card-yellow:hover { background: var(--yellow); }
+.card-coral:hover { background: var(--coral); }
+
+.card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 18px;
+}
+
+.card-num {
+  font-size: 0.78rem;
+  font-weight: 700;
+  background: var(--bg);
+  border: 1.5px solid var(--ink);
+  padding: 3px 10px;
+  border-radius: 999px;
+}
+
+.site-card:hover .card-num {
+  background: var(--surface);
+}
+
+.card-top i {
+  font-size: 1rem;
+  transition: transform 0.15s ease;
+}
+
+.site-card:hover .card-top i {
+  transform: translate(2px, -2px);
+}
+
+.card-title {
+  font-size: clamp(1.85rem, 3.5vw, 2.35rem);
+  line-height: 1;
+  margin-bottom: 6px;
+}
+
+.card-desc {
+  margin: 0;
+  font-size: 0.88rem;
+  font-weight: 500;
+  color: var(--ink-muted);
+}
+
+.site-card:hover .card-desc {
+  color: var(--ink);
+}
+
+/* ---------- Watermark gigante in basso stile PKLS ---------- */
+.giant-footer-word {
+  font-size: clamp(4.5rem, 20.5vw, 16rem);
+  line-height: 0.76;
+  text-align: center;
+  color: var(--ink);
+  user-select: none;
+  pointer-events: none;
+  overflow: hidden;
+  margin-top: auto;
+  padding-top: 12px;
+}
+
+/* ---------- Responsive ---------- */
+@media (max-width: 640px) {
+  .top-tag {
+    display: none;
+  }
+
+  .manifesto-row {
+    font-size: 0.68rem;
+    justify-content: center;
+    text-align: center;
+  }
+
+  .manifesto-row span:nth-child(2) {
+    display: none;
+  }
+
+  .links-grid {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  .site-card {
+    min-height: 132px;
+    padding: 18px 20px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .site-card, .random-pill, .card-top i {
+    transition: none;
+  }
 }

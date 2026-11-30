@@ -138,6 +138,7 @@ export function startController(root: HTMLElement, code: string) {
         <div class="pad-msg" id="pmsg"></div>
         <div class="zone swing" id="swing">
           <b>SWING</b>
+          <span class="meter" id="meter"></span>
           <span class="hint" id="swingHint">Impugna il telefono come una racchetta e tira,<br />oppure tocca / trascina qui</span>
         </div>
       </div>`
@@ -162,9 +163,11 @@ export function startController(root: HTMLElement, code: string) {
     const swing = root.querySelector<HTMLElement>('#swing')!
     const motionBtn = root.querySelector<HTMLElement>('#motion')!
     const swingHint = root.querySelector<HTMLElement>('#swingHint')!
+    const meter = root.querySelector<HTMLElement>('#meter')!
+    let lastMeter = 0
 
     // ── Valori da regolare se i colpi partono troppo facilmente o troppo difficilmente ──
-    const SWING_START = 13.5 // accelerazione (m/s²) oltre cui inizia un colpo
+    const SWING_START = 10 // accelerazione (m/s²) oltre cui inizia un colpo
     const WINDOW_MS = 90 // si osserva il gesto per qualche istante per stimare forza e direzione
     const COOLDOWN_MS = 550 // pausa minima tra due colpi
     const POWER_RANGE = 20 // più è alto, più serve forza per il colpo massimo
@@ -219,6 +222,11 @@ export function startController(root: HTMLElement, code: string) {
       }
 
       const now = performance.now()
+      if (now - lastMeter > 120) {
+        lastMeter = now
+        meter.textContent = `Forza ${mag.toFixed(1)} · serve > ${SWING_START}`
+        meter.classList.toggle('over', mag > SWING_START)
+      }
       if (!win) {
         if (mag > SWING_START && now - lastShot > COOLDOWN_MS) win = { start: now, peak: mag, sumX: ax, n: 1 }
         return

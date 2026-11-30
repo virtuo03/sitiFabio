@@ -8,107 +8,176 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Work+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Anton&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css">
 </head>
 
 <body>
 
     <header class="top-bar">
-        <a href="../../" class="back-link"><i class="fas fa-arrow-left"></i> fabio.fun</a>
-        <h1 class="brand">Mangio Tutto?</h1>
-        <button id="edit-toggle" class="ghost-btn" type="button">Modifica risposte</button>
+        <div class="top-bar-inner">
+            <a href="../../" class="back-link" aria-label="Torna a fabio.fun">
+                <i class="fas fa-arrow-left"></i>
+                <span>fabio.fun</span>
+            </a>
+
+            <div class="brand-wrap">
+                <span class="brand">MANGIO TUTTO?</span>
+                <!-- Occhietti stile PKLS -->
+                <svg class="doodle-eyes" viewBox="0 0 44 26" aria-hidden="true">
+                    <ellipse cx="13" cy="13" rx="9" ry="11" fill="#FFFFFF" stroke="#111111" stroke-width="2.5"/>
+                    <circle cx="15" cy="13" r="4" fill="#111111"/>
+                    <ellipse cx="31" cy="13" rx="9" ry="11" fill="#FFFFFF" stroke="#111111" stroke-width="2.5"/>
+                    <circle cx="33" cy="13" r="4" fill="#111111"/>
+                </svg>
+            </div>
+
+            <button id="edit-toggle" class="ghost-btn compact-btn" type="button">Modifica risposte</button>
+        </div>
     </header>
 
     <main class="wrap">
 
         <!-- QUIZ: una carta alla volta -->
         <section id="view-quiz" class="view">
-            <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
-            <p class="progress-label" id="progress-label">0 / 0</p>
+            <div class="quiz-header">
+                <button id="undo-btn" class="icon-btn" title="Annulla ultima risposta" aria-label="Annulla ultima risposta">
+                    <i class="fas fa-rotate-left"></i>
+                </button>
+                <div class="progress-wrapper">
+                    <div class="progress-track">
+                        <div class="progress-fill" id="progress-fill"></div>
+                    </div>
+                </div>
+                <span class="progress-label" id="progress-label">0 / 0</span>
+            </div>
 
             <div class="card-stage">
-                <button id="undo-btn" class="icon-btn" title="Torna indietro"><i class="fas fa-rotate-left"></i></button>
                 <div class="food-card" id="food-card">
-                    <span class="food-card-category" id="card-category">Categoria</span>
+                    <div class="card-top-meta">
+                        <span class="food-card-category" id="card-category">Categoria</span>
+                        <!-- Mini doodle posate/occhi -->
+                        <svg class="card-doodle" viewBox="0 0 64 28" aria-hidden="true">
+                            <path d="M4 22 Q16 4 32 18 T60 12" fill="none" stroke="#111111" stroke-width="2.5" stroke-linecap="round"/>
+                            <circle cx="56" cy="12" r="3" fill="#111111"/>
+                        </svg>
+                    </div>
                     <h2 class="food-card-name" id="card-name">Nome alimento</h2>
+                    <div class="card-bottom-tagline">
+                        <span>MANGI O PASSI?</span>
+                        <span>SCELTA OBBLIGATORIA</span>
+                    </div>
                 </div>
             </div>
 
             <div class="choice-row">
-                <button class="choice-btn choice-dislike" data-choice="dislike">
-                    <i class="fas fa-xmark"></i><span>Non mangio</span>
+                <button class="choice-btn choice-dislike" data-choice="dislike" type="button">
+                    <span class="choice-icon"><i class="fas fa-xmark"></i></span>
+                    <span>Non mangio</span>
                 </button>
-                <button class="choice-btn choice-neutral" data-choice="neutral">
-                    <i class="fas fa-meh"></i><span>Mangio</span>
+                <button class="choice-btn choice-neutral" data-choice="neutral" type="button">
+                    <span class="choice-icon"><i class="fas fa-minus"></i></span>
+                    <span>Mangio</span>
                 </button>
-                <button class="choice-btn choice-like" data-choice="like">
-                    <i class="fas fa-heart"></i><span>Mi piace</span>
+                <button class="choice-btn choice-like" data-choice="like" type="button">
+                    <span class="choice-icon"><i class="fas fa-heart"></i></span>
+                    <span>Mi piace</span>
                 </button>
             </div>
 
             <div class="quiz-actions">
-                <button id="reset-quiz-btn" class="text-btn reset-btn"><i class="fas fa-undo"></i> Ricomincia da zero</button>
+                <button id="reset-quiz-btn" class="text-btn reset-btn" type="button">
+                    <i class="fas fa-arrow-rotate-left"></i> Ricomincia da zero
+                </button>
             </div>
         </section>
 
         <!-- RISULTATI -->
         <section id="view-results" class="view">
-            <h2 class="section-title">I tuoi risultati</h2>
-            <div class="stats-row">
-                <div class="stat-chip stat-like"><i class="fas fa-heart"></i><span id="r-like">0</span><small>Mi piacciono</small></div>
-                <div class="stat-chip stat-neutral"><i class="fas fa-meh"></i><span id="r-neutral">0</span><small>Mangio</small></div>
-                <div class="stat-chip stat-dislike"><i class="fas fa-xmark"></i><span id="r-dislike">0</span><small>Non mangio</small></div>
-                <div class="stat-chip stat-unset"><i class="fas fa-question"></i><span id="r-unset">0</span><small>Da fare</small></div>
+            <div class="section-header">
+                <h2 class="section-title">I TUOI RISULTATI</h2>
+                <p class="section-subtitle">VERDETTO DEFINITIVO SUL TUO PALATO</p>
             </div>
+
+            <div class="stats-row">
+                <div class="stat-chip stat-like">
+                    <div class="stat-top"><i class="fas fa-heart"></i><span id="r-like">0</span></div>
+                    <small>MI PIACCIONO</small>
+                </div>
+                <div class="stat-chip stat-neutral">
+                    <div class="stat-top"><i class="fas fa-minus"></i><span id="r-neutral">0</span></div>
+                    <small>MANGIO</small>
+                </div>
+                <div class="stat-chip stat-dislike">
+                    <div class="stat-top"><i class="fas fa-xmark"></i><span id="r-dislike">0</span></div>
+                    <small>NON MANGIO</small>
+                </div>
+                <div class="stat-chip stat-unset">
+                    <div class="stat-top"><i class="fas fa-question"></i><span id="r-unset">0</span></div>
+                    <small>DA FARE</small>
+                </div>
+            </div>
+
             <div class="results-actions">
-                <button id="challenge-btn" class="primary-btn"><i class="fas fa-share-alt"></i> Sfida qualcuno</button>
-                <button id="continue-btn" class="ghost-btn">Continua il quiz</button>
-                <button id="reset-btn" class="text-btn reset-btn"><i class="fas fa-undo"></i> Ricomincia da zero</button>
+                <button id="challenge-btn" class="primary-btn" type="button">
+                    <i class="fas fa-share-nodes"></i> Sfida qualcuno
+                </button>
+                <button id="continue-btn" class="ghost-btn" type="button">Continua il quiz</button>
+                <button id="reset-btn" class="text-btn reset-btn" type="button">
+                    <i class="fas fa-arrow-rotate-left"></i> Ricomincia da zero
+                </button>
             </div>
         </section>
 
         <!-- CONFRONTO -->
         <section id="view-compare" class="view">
-            <h2 class="section-title">Tu vs <span id="rival-name">un amico</span></h2>
+            <div class="section-header">
+                <h2 class="section-title">TU VS <span id="rival-name">UN AMICO</span></h2>
+            </div>
 
-            <div class="vs-row">
+            <div class="vs-scoreboard">
                 <div class="vs-side">
-                    <span class="vs-label">Tu</span>
+                    <span class="vs-label">TU</span>
                     <span class="vs-score" id="score-you">0</span>
                 </div>
-                <span class="vs-sep">vs</span>
+                <div class="vs-badge">VS</div>
                 <div class="vs-side">
-                    <span class="vs-label" id="rival-name-2">Lui/lei</span>
+                    <span class="vs-label" id="rival-name-2">LUI/LEI</span>
                     <span class="vs-score" id="score-rival">0</span>
                 </div>
             </div>
+
             <p class="vs-verdict" id="vs-verdict"></p>
 
             <div class="vs-details">
                 <div class="vs-block">
-                    <h3>Piacciono a entrambi</h3>
+                    <h3><i class="fas fa-heart"></i> Piacciono a entrambi</h3>
                     <p class="vs-list" id="common-likes">—</p>
                 </div>
                 <div class="vs-block">
-                    <h3>Disaccordo totale</h3>
+                    <h3><i class="fas fa-bolt"></i> Disaccordo totale</h3>
                     <p class="vs-list" id="conflicts">—</p>
                 </div>
             </div>
 
             <div class="results-actions">
-                <button id="do-quiz-btn" class="primary-btn">Fai il tuo quiz</button>
-                <button id="challenge-back-btn" class="ghost-btn"><i class="fas fa-share-alt"></i> Sfida a tua volta</button>
+                <button id="do-quiz-btn" class="primary-btn" type="button">Fai il tuo quiz</button>
+                <button id="challenge-back-btn" class="ghost-btn" type="button">
+                    <i class="fas fa-share-nodes"></i> Sfida a tua volta
+                </button>
             </div>
         </section>
 
         <!-- MODIFICA / ELENCO COMPLETO -->
         <section id="view-edit" class="view">
-            <h2 class="section-title">Modifica le tue risposte</h2>
+            <div class="section-header">
+                <h2 class="section-title">MODIFICA RISPOSTE</h2>
+            </div>
+
             <div class="controls">
                 <div class="filter-group">
                     <label for="category-filter">Categoria</label>
-                    <select id="category-filter"><option value="all">Tutte</option></select>
+                    <select id="category-filter"><option value="all">Tutte le categorie</option></select>
                 </div>
                 <div class="filter-group">
                     <label for="preference-filter">Preferenza</label>
@@ -120,15 +189,22 @@
                         <option value="dislike">Non mangio</option>
                     </select>
                 </div>
-                <div class="filter-group">
+                <div class="filter-group search-group">
                     <label for="search">Cerca</label>
-                    <input type="text" id="search" placeholder="Nome alimento...">
+                    <div class="input-icon-wrap">
+                        <i class="fas fa-magnifying-glass"></i>
+                        <input type="text" id="search" placeholder="Cerca alimento...">
+                    </div>
                 </div>
             </div>
+
             <div class="food-list" id="food-list"></div>
         </section>
 
     </main>
+
+    <!-- Watermark tipografico gigante in basso stile PKLS -->
+    <div class="giant-footer-word" aria-hidden="true">MANGIO</div>
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
 

@@ -784,6 +784,24 @@ body::before {
   filter: brightness(1.08);
 }
 
+.meter {
+  position: absolute;
+  top: 0.8rem;
+  left: 0.8rem;
+  right: 0.8rem;
+  text-align: center;
+  font-size: 0.85rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.7;
+  pointer-events: none;
+}
+
+.meter.over {
+  opacity: 1;
+  color: #241600;
+}
+
 .hint {
   position: absolute;
   bottom: 0.9rem;

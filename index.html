@@ -1,31 +1,172 @@
 <!DOCTYPE html>
 <html lang="it">
+
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>fabio.fun</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8E%A1%3C/text%3E%3C/svg%3E">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>fabio.fun</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%91%80%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
 </head>
+
 <body>
 
-<canvas id="hero-canvas"></canvas>
+  <header class="top-bar">
+    <div class="top-bar-inner">
+      <div class="brand-wrap">
+        <span class="brand">FABIO.FUN</span>
+        <svg class="doodle-eyes" id="nav-eyes" viewBox="0 0 44 26" aria-hidden="true">
+          <ellipse cx="13" cy="13" rx="9" ry="11" fill="#FFFFFF" stroke="#111111" stroke-width="2.5" />
+          <circle class="pupil" cx="14" cy="13" r="4" fill="#111111" />
+          <ellipse cx="31" cy="13" rx="9" ry="11" fill="#FFFFFF" stroke="#111111" stroke-width="2.5" />
+          <circle class="pupil" cx="32" cy="13" r="4" fill="#111111" />
+        </svg>
+      </div>
 
-<main class="hub">
-  <h1 class="logo">fabio.fun</h1>
-  <nav class="links">
-    <a href="./mini-sites/webgameshub/">WebGamesHub</a>
-    <a href="./mini-sites/mangio-tutto/">FOOD</a>
-    <a href="./mini-sites/fanta-ai/">FANTA AI</a>
-    <a href="./mini-sites/grand-slam/">GRAND SLAM</a>
-    <button id="surprise-btn" type="button">Random</button>
-  </nav>
-</main>
+      <span class="top-tag">MINI-SITI &amp; GIOCHI</span>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="script.js"></script>
+      <button id="surprise-btn" class="random-pill" type="button">
+        <i class="fas fa-shuffle"></i>
+        <span>Random</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="hub">
+
+    <!-- Striscia illustrazioni cartoon stile PKLS -->
+    <div class="doodle-strip" aria-hidden="true">
+      <svg viewBox="0 0 760 135" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <!-- 1. Gamepad con occhiali da sole -->
+        <g transform="translate(30, 14)">
+          <path d="M22 46 C14 46 8 54 6 70 L3 92 C1 102 10 108 18 102 L34 88 H78 L94 102 C102 108 111 102 109 92 L106 70 C104 54 98 46 90 46 Z" fill="#FFFFFF" stroke="#111111" stroke-width="3" stroke-linejoin="round" />
+          <path d="M56 46 C56 30 68 24 62 10" stroke="#111111" stroke-width="3" stroke-linecap="round" />
+          <!-- Occhiali cool -->
+          <rect x="26" y="55" width="24" height="14" rx="3" fill="#111111" />
+          <rect x="62" y="55" width="24" height="14" rx="3" fill="#111111" />
+          <line x1="50" y1="60" x2="62" y2="60" stroke="#111111" stroke-width="3" />
+          <!-- Bocca -->
+          <path d="M49 77 Q56 82 63 77" stroke="#111111" stroke-width="2.5" stroke-linecap="round" />
+          <!-- Croce direzionale e tasti -->
+          <path d="M24 76 V86 M19 81 H29" stroke="#111111" stroke-width="2.5" stroke-linecap="round" />
+          <circle cx="84" cy="78" r="2.5" fill="#111111" />
+          <circle cx="91" cy="84" r="2.5" fill="#111111" />
+        </g>
+
+        <!-- 2. Tazza fumante assonnata (Food) -->
+        <g transform="translate(225, 18)">
+          <path d="M20 18 Q24 8 20 2 M38 16 Q42 6 38 0 M56 18 Q60 8 56 2" stroke="#111111" stroke-width="2.5" stroke-linecap="round" />
+          <path d="M78 44 H94 C104 44 104 74 94 74 H78" stroke="#111111" stroke-width="3" stroke-linecap="round" />
+          <path d="M12 32 H78 V74 C78 90 66 98 45 98 C24 98 12 90 12 74 Z" fill="#FFFFFF" stroke="#111111" stroke-width="3" stroke-linejoin="round" />
+          <ellipse cx="45" cy="32" rx="33" ry="8" fill="#111111" />
+          <path d="M32 32 Q45 29 58 32" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" />
+          <!-- Occhi -->
+          <ellipse cx="35" cy="60" rx="8" ry="10" fill="#FFFFFF" stroke="#111111" stroke-width="2.5" />
+          <path d="M27 57 H43" stroke="#111111" stroke-width="2.5" />
+          <circle cx="37" cy="62" r="3.5" fill="#111111" />
+          <ellipse cx="55" cy="60" rx="8" ry="10" fill="#FFFFFF" stroke="#111111" stroke-width="2.5" />
+          <path d="M47 57 H63" stroke="#111111" stroke-width="2.5" />
+          <circle cx="57" cy="62" r="3.5" fill="#111111" />
+          <circle cx="45" cy="78" r="2.5" fill="#111111" />
+        </g>
+
+        <!-- 3. Robottino / Cursore AI (Fanta AI) -->
+        <g transform="translate(425, 12)">
+          <line x1="48" y1="24" x2="48" y2="8" stroke="#111111" stroke-width="3" stroke-linecap="round" />
+          <circle cx="48" cy="6" r="5" fill="#FFE047" stroke="#111111" stroke-width="2.5" />
+          <rect x="14" y="24" width="68" height="58" rx="14" fill="#FFFFFF" stroke="#111111" stroke-width="3" />
+          <rect x="6" y="44" width="8" height="18" rx="4" fill="#111111" />
+          <rect x="82" y="44" width="8" height="18" rx="4" fill="#111111" />
+          <!-- Occhi -->
+          <ellipse cx="36" cy="50" rx="9" ry="11" fill="#FFFFFF" stroke="#111111" stroke-width="2.5" />
+          <circle cx="38" cy="50" r="4" fill="#111111" />
+          <ellipse cx="60" cy="50" rx="9" ry="11" fill="#FFFFFF" stroke="#111111" stroke-width="2.5" />
+          <circle cx="62" cy="50" r="4" fill="#111111" />
+          <!-- Bocca zig-zag -->
+          <path d="M34 69 L41 65 L48 69 L55 65 L62 69" stroke="#111111" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+          <!-- Piedini -->
+          <path d="M34 82 V98 H24 M62 82 V98 H72" stroke="#111111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+        </g>
+
+        <!-- 4. Pallina da tennis infuocata (Grand Slam) -->
+        <g transform="translate(610, 14)">
+          <!-- Fiamme -->
+          <path d="M32 22 C36 4 52 2 50 18 C62 6 76 14 70 30 C84 26 90 42 78 54" stroke="#111111" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+          <circle cx="46" cy="62" r="32" fill="#B8F246" stroke="#111111" stroke-width="3" />
+          <path d="M22 42 C36 52 36 72 22 82 M70 42 C56 52 56 72 70 82" stroke="#111111" stroke-width="2.5" stroke-linecap="round" />
+          <!-- Occhi -->
+          <ellipse cx="38" cy="58" rx="7" ry="9" fill="#FFFFFF" stroke="#111111" stroke-width="2.5" />
+          <circle cx="40" cy="58" r="3.5" fill="#111111" />
+          <ellipse cx="55" cy="58" rx="7" ry="9" fill="#FFFFFF" stroke="#111111" stroke-width="2.5" />
+          <circle cx="57" cy="58" r="3.5" fill="#111111" />
+          <path d="M42 74 Q47 79 52 74" stroke="#111111" stroke-width="2.5" stroke-linecap="round" />
+        </g>
+      </svg>
+    </div>
+
+    <div class="manifesto-row">
+      <span>PROGETTI FATTI PER DIVERTIMENTO</span>
+      <span>ZERO SERIETÀ</span>
+      <span>CLICCA E GIOCA</span>
+    </div>
+
+    <!-- Griglia mini-siti -->
+    <nav class="links-grid" aria-label="Mini-siti">
+      <a href="./mini-sites/webgameshub/" class="site-card card-sky">
+        <div class="card-top">
+          <span class="card-num">01</span>
+          <i class="fas fa-arrow-up-right-from-square"></i>
+        </div>
+        <div class="card-body">
+          <h2 class="card-title">WEBGAMESHUB</h2>
+          <p class="card-desc">Raccolta di giochini web istantanei</p>
+        </div>
+      </a>
+
+      <a href="./mini-sites/mangio-tutto/" class="site-card card-lime">
+        <div class="card-top">
+          <span class="card-num">02</span>
+          <i class="fas fa-arrow-up-right-from-square"></i>
+        </div>
+        <div class="card-body">
+          <h2 class="card-title">MANGIO TUTTO?</h2>
+          <p class="card-desc">Quiz sul cibo e sfide tra palati</p>
+        </div>
+      </a>
+
+      <a href="./mini-sites/fanta-ai/" class="site-card card-yellow">
+        <div class="card-top">
+          <span class="card-num">03</span>
+          <i class="fas fa-arrow-up-right-from-square"></i>
+        </div>
+        <div class="card-body">
+          <h2 class="card-title">FANTA AI</h2>
+          <p class="card-desc">Esperimenti e sfide con l'intelligenza artificiale</p>
+        </div>
+      </a>
+
+      <a href="./mini-sites/grand-slam/" class="site-card card-coral">
+        <div class="card-top">
+          <span class="card-num">04</span>
+          <i class="fas fa-arrow-up-right-from-square"></i>
+        </div>
+        <div class="card-body">
+          <h2 class="card-title">GRAND SLAM</h2>
+          <p class="card-desc">Tennis party game con il telefono come racchetta</p>
+        </div>
+      </a>
+    </nav>
+
+  </main>
+
+  <!-- Tipografia gigante tagliata sul fondo in stile PKLS -->
+  <div class="giant-footer-word" aria-hidden="true">FABIO.FUN</div>
+
+  <script src="script.js"></script>
 </body>
+
 </html>

@@ -4,9 +4,9 @@ import type { StateMsg, Team } from '../net'
 export const COURT = { halfW: 4.1, halfL: 9, net: 0.95 }
 const G = 12
 const BALL_R = 0.12
-const REACH = 1.8
-const REACH_HUMAN = 1.65
-const BUFFER_S = 0.14
+const REACH = 1.8 // portata CPU (metri)
+const REACH_HUMAN = 1.65 // portata umani: richiede più precisione
+const BUFFER_S = 0.14 // finestra anticipo
 const GAMES_TO_WIN = 3
 
 export interface GPlayer {
@@ -17,16 +17,13 @@ export interface GPlayer {
   bot: boolean
   x: number
   z: number
-  vx: number
-  vz: number
-  speed: number
+  speed: number // velocità istantanea (per le animazioni)
   inX: number
   inY: number
-  arrived: boolean
   swingT: number
-  swingSide: number
+  swingSide: number // 1 = dritto, -1 = rovescio
   cooldown: number
-  queued: { aim: number; power: number; t: number } | null
+  queued: { aim: number; power: number; t: number } | null // colpo in anticipo
 }
 
 export interface Ball {
@@ -65,14 +62,13 @@ export class Game {
   winner: Team | null = null
   private lastHit: Team | null = null
   private bounces = 0
+  private postPointBounces = 0
   private timer = 0
   private gameCount = 0
 
   onChange?: () => void
   onSwing?: (p: GPlayer) => void
-  onHit?: (power: number) => void
   onBounce?: () => void
-  onPoint?: (reason: string, gameWon: boolean) => void
 
   constructor(humans: HumanSeat[]) {
     for (const h of humans) {
@@ -96,12 +92,9 @@ export class Game {
       bot,
       x: 0,
       z: 0,
-      vx: 0,
-      vz: 0,
       speed: 0,
       inX: 0,
       inY: 0,
-      arrived: false,
       swingT: 0,
       swingSide: 1,
       cooldown: 0,
@@ -119,10 +112,6 @@ export class Game {
       list.forEach((p, i) => {
         p.x = list.length === 1 ? 0 : i === 0 ? -2 : 2
         p.z = team === 'A' ? 7.6 : -7.6
-        p.vx = 0
-        p.vz = 0
-        p.speed = 0
-        p.arrived = true
       })
     }
   }
@@ -175,7 +164,7 @@ export class Game {
 
     this.lastShotBy = p.id
     if (isServe) {
-      this.shotFeedback = 'Battuta!'
+      this.shotFeedback = 'Servizio!'
     } else if (timingQuality >= 0.88) {
       this.shotFeedback = 'PERFETTO! ⚡'
     } else if (timingQuality >= 0.65) {
@@ -198,7 +187,6 @@ export class Game {
     b.vz = (tz - b.z) / T
     this.lastHit = p.team
     this.bounces = 0
-    this.onHit?.(pw)
   }
 
   private startServe() {
@@ -209,6 +197,7 @@ export class Game {
     this.timer = 0
     this.lastHit = null
     this.bounces = 0
+    this.postPointBounces = 0
     this.lastShotBy = ''
     this.shotFeedback = ''
     this.ball = { x: s.x, y: 1.3, z: s.z, vx: 0, vy: 0, vz: 0 }
@@ -218,13 +207,11 @@ export class Game {
 
   private point(team: Team, reason: string) {
     this.points[team]++
+    this.postPointBounces = 0
     const p = this.points[team]
     const o = this.points[other(team)]
     const name = team === 'A' ? 'Blu' : 'Rosso'
-    const gameWon = p >= 4 && p - o >= 2
-    this.onPoint?.(reason, gameWon)
-
-    if (gameWon) {
+    if (p >= 4 && p - o >= 2) {
       this.games[team]++
       this.points = { A: 0, B: 0 }
       this.gameCount++
@@ -267,17 +254,12 @@ export class Game {
       const len = Math.hypot(p.inX, p.inY)
       const k = len > 1 ? 1 / len : 1
       const moveFactor = p.bot ? 0.78 : 0.8
-      const targetVx = p.inX * k * p.char.speed * moveFactor
-      const targetVz = -p.inY * k * p.char.speed * moveFactor
-
-      const smooth = 1 - Math.exp(-14 * dt)
-      p.vx += (targetVx - p.vx) * smooth
-      p.vz += (targetVz - p.vz) * smooth
-
-      p.x = clamp(p.x + p.vx * dt, -COURT.halfW - 1.6, COURT.halfW + 1.6)
-      const z = p.z + p.vz * dt
+      const vx = p.inX * k * p.char.speed * moveFactor
+      const vz = -p.inY * k * p.char.speed * moveFactor
+      p.x = clamp(p.x + vx * dt, -COURT.halfW - 1.6, COURT.halfW + 1.6)
+      const z = p.z + vz * dt
       p.z = p.team === 'A' ? clamp(z, 1.3, 10.8) : clamp(z, -10.8, -1.3)
-      p.speed = Math.hypot(p.vx, p.vz)
+      p.speed = Math.hypot(vx, vz)
     }
 
     if (this.phase === 'serve') {
@@ -301,6 +283,12 @@ export class Game {
 
   private stepBall(dt: number, scoring: boolean) {
     const b = this.ball
+    if (!scoring && b.y <= BALL_R && b.vy === 0) {
+      b.vx *= Math.pow(0.15, dt)
+      b.vz *= Math.pow(0.15, dt)
+      return
+    }
+
     const prevZ = b.z
     b.vy -= G * dt
     b.x += b.vx * dt
@@ -316,12 +304,28 @@ export class Game {
 
     if (b.y <= BALL_R && b.vy < 0) {
       b.y = BALL_R
-      b.vy *= -0.68
-      b.vx *= 0.86
-      b.vz *= 0.86
-      if (Math.abs(b.vy) < 0.8) b.vy = 0
-      if (scoring) this.handleBounce()
-      this.onBounce?.()
+      const impactSpeed = Math.abs(b.vy)
+
+      if (scoring) {
+        b.vy *= -0.68
+        b.vx *= 0.86
+        b.vz *= 0.86
+        if (Math.abs(b.vy) < 1.2) b.vy = 0
+        this.handleBounce()
+        if (impactSpeed > 1.4) this.onBounce?.()
+      } else {
+        this.postPointBounces++
+        if (this.postPointBounces <= 1 && impactSpeed > 2.2) {
+          b.vy *= -0.35
+          b.vx *= 0.55
+          b.vz *= 0.55
+          this.onBounce?.()
+        } else {
+          b.vy = 0
+          b.vx *= 0.4
+          b.vz *= 0.4
+        }
+      }
     }
   }
 
@@ -391,22 +395,8 @@ export class Game {
 
     const dx = tx - p.x
     const dz = tz - p.z
-    const distance = Math.hypot(dx, dz)
-
-    if (p.arrived) {
-      if (distance > 0.85) p.arrived = false
-    } else if (distance < 0.45) {
-      p.arrived = true
-    }
-
-    if (p.arrived) {
-      p.inX = 0
-      p.inY = 0
-    } else {
-      const approach = clamp((distance - 0.35) / 1.1, 0.25, 1)
-      p.inX = clamp((dx / Math.max(distance, 0.001)) * approach, -1, 1)
-      p.inY = clamp((-dz / Math.max(distance, 0.001)) * approach, -1, 1)
-    }
+    p.inX = Math.abs(dx) < 0.12 ? 0 : clamp(dx * 2.5, -1, 1)
+    p.inY = Math.abs(dz) < 0.12 ? 0 : clamp(-dz * 2.5, -1, 1)
   }
 
   scoreText(): [string, string] {

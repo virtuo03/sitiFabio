@@ -10,7 +10,6 @@ const SOUND_FILES: Record<SoundName, string> = {
 
 const BGM_URL = `${import.meta.env.BASE_URL}sounds/bgm.mp3`
 
-// Giro arcade/sport 124 BPM (basso + accordo leggero)
 const BASS_SEQ = [130.81, 0, 130.81, 164.81, 174.61, 0, 196.0, 164.81, 220.0, 0, 196.0, 174.61, 196.0, 0, 246.94, 196.0]
 const LEAD_SEQ = [523.25, 659.25, 783.99, 659.25, 698.46, 880.0, 783.99, 659.25, 880.0, 783.99, 698.46, 659.25, 587.33, 659.25, 783.99, 0]
 
@@ -73,7 +72,6 @@ class SoundEngine {
     this.musicWanted = true
     if (this.muted) return
 
-    // 1. Se esiste public/sounds/bgm.mp3, riproduce quello in loop
     if (this.bgmFileAvailable) {
       this.stopSynthLoop()
       if (!this.bgmAudio) {
@@ -85,7 +83,6 @@ class SoundEngine {
       return
     }
 
-    // 2. Altrimenti avvia il loop arcade sintetizzato (124 BPM = ~121ms a sedicesimo)
     if (this.bgmTimer !== null) return
     if (!this.ctx) {
       void this.init()

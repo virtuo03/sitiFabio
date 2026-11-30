@@ -8,7 +8,6 @@ import { sound } from './sound'
 const MAX_PLAYERS = 4
 
 export function startHost(root: HTMLElement) {
-  document.documentElement.style.fontSize = 'clamp(16px, 1.15vw, 30px)'
   const code = makeCode()
   const basePath = location.pathname.replace(/index\.html$/, '')
   const joinUrl = `${location.origin}${basePath}#/play/${code}`
@@ -26,18 +25,26 @@ export function startHost(root: HTMLElement) {
     </div>
     <div id="lobby" class="lobby">
       <div class="lobby-card">
-        <h1 class="logo">Grand Slam<br />Party</h1>
-        <p class="eyebrow">⚽ CALCIO TENNIS</p>
+        <div class="lobby-header">
+          <div>
+            <div class="eyebrow">🎾 Sala d'attesa</div>
+            <h1 class="logo small-logo">Grand Slam <span>Party</span></h1>
+          </div>
+          <p class="small">Vai su <b>${location.host}${basePath}</b> dal telefono</p>
+        </div>
         <div class="lobby-main">
           <div class="qr-block">
-            <canvas id="qr"></canvas>
-            <p class="small">Inquadra con il telefono<br />oppure vai su <b>${location.host}${location.pathname}</b><br />e inserisci il codice</p>
-            <div class="code" id="code">${code}</div>
+            <div class="qr-wrap"><canvas id="qr"></canvas></div>
+            <p class="small">Inquadra per entrare subito</p>
+            <div class="code-pill">
+              <span>Codice stanza</span>
+              <div class="code" id="code">${code}</div>
+            </div>
           </div>
           <div class="roster">
-            <h2>Giocatori</h2>
+            <h2>Giocatori in campo</h2>
             <ul id="roster"></ul>
-            <button id="startBtn" class="btn">Avvia partita</button>
+            <button id="startBtn" class="btn full">Avvia partita</button>
             <p class="small" id="hint">Con un solo giocatore affronti la CPU.</p>
           </div>
         </div>
@@ -45,18 +52,13 @@ export function startHost(root: HTMLElement) {
     </div>`
 
   const $ = <T extends HTMLElement>(id: string) => root.querySelector<T>('#' + id)!
+
   const view = new View($('stage'))
   QRCode.toCanvas($('qr') as HTMLCanvasElement, joinUrl, {
-    width: Math.max(220, Math.round(innerHeight * 0.3)),
+    width: 220,
     margin: 1,
-    color: { dark: '#1b1440', light: '#f4f7ff' },
+    color: { dark: '#111111', light: '#ffffff' },
   })
-
-  let phase: 'lobby' | 'playing' = 'lobby'
-  let roster: RosterPlayer[] = []
-  let game: Game | null = null
-
-  const channel = openRoom(code, 'host')
 
   const muteBtn = $('muteBtn')
   const syncMuteLabel = () => {
@@ -69,13 +71,20 @@ export function startHost(root: HTMLElement) {
     sound.toggleMute()
     syncMuteLabel()
   })
+
   const unlockAndPlayMusic = () => {
     void sound.init()
     sound.startMusic()
   }
   addEventListener('pointerdown', unlockAndPlayMusic, { once: true })
   addEventListener('keydown', unlockAndPlayMusic, { once: true })
-  // ── Lobby e roster ───────────────────────────────────────
+
+  let phase: 'lobby' | 'playing' = 'lobby'
+  let roster: RosterPlayer[] = []
+  let game: Game | null = null
+
+  const channel = openRoom(code, 'host')
+
   function computeRoster(): RosterPlayer[] {
     const state = channel.presenceState() as Record<string, PlayerInfo[]>
     const list = Object.entries(state)
@@ -83,7 +92,11 @@ export function startHost(root: HTMLElement) {
       .map(([, metas]) => metas[0])
       .sort((a, b) => a.joinedAt - b.joinedAt)
       .slice(0, MAX_PLAYERS)
-    return list.map((p, i) => ({ ...p, team: (i % 2 === 0 ? 'A' : 'B') as Team, leader: i === 0 }))
+    return list.map((p, i) => ({
+      ...p,
+      team: (i % 2 === 0 ? 'A' : 'B') as Team,
+      leader: i === 0,
+    }))
   }
 
   function sendRoster() {
@@ -101,10 +114,10 @@ export function startHost(root: HTMLElement) {
       if (p) {
         const c = getChar(p.character)
         li.className = `slot team-${p.team}`
-        li.innerHTML = `<span class="dot" style="background:${c.color}"></span><span>${escapeHtml(p.name)}</span><small>${c.name}</small>`
+        li.innerHTML = `<span class="dot" style="background:${c.color}"></span><b>${escapeHtml(p.name)}</b><small>${c.name}</small><span class="tag">${p.team === 'A' ? 'BLU' : 'ROSSO'}</span>`
       } else {
         li.className = 'slot empty'
-        li.textContent = 'In attesa…'
+        li.textContent = `Slot ${i + 1} · In attesa…`
       }
       ul.appendChild(li)
     }
@@ -127,20 +140,21 @@ export function startHost(root: HTMLElement) {
       if (status === 'SUBSCRIBED') await channel.track({ host: true })
     })
 
-  // ── Partita ──────────────────────────────────────────────
   function start() {
     void sound.init()
+    sound.startMusic()
     phase = 'playing'
     view.clearPlayers()
     game = new Game(roster.map((p) => ({ id: p.id, name: p.name, character: p.character, team: p.team })))
     game.players.forEach((p) => view.addPlayer(p))
-    game.onHit = (power) => sound.play('kick', 0.5 + power * 0.5)
-    game.onBounce = () => sound.play('bounce', Math.min(1, Math.abs(game!.ball.vy) / 8))
-    game.onPoint = (reason, gameWon) => {
-      if (reason === 'Rete!') sound.play('net', 0.9)
-      sound.play(gameWon ? 'win' : 'point', 0.85)
-    }
+    game.onSwing = () => sound.play('kick', 0.9)
+    game.onBounce = () => sound.play('bounce', 0.65)
     game.onChange = () => {
+      if (game?.phase === 'point') {
+        sound.play(game.message.startsWith('Rete!') ? 'net' : 'point', 0.85)
+      } else if (game?.phase === 'ended') {
+        sound.play('win', 1)
+      }
       drawHud()
       channel.send({ type: 'broadcast', event: 'state', payload: game!.stateMsg() })
     }
@@ -165,7 +179,6 @@ export function startHost(root: HTMLElement) {
     if (!game) return
     const names = (t: Team) => game!.teamPlayers(t).map((p) => escapeHtml(p.name)).join(' & ')
     const [pa, pb] = game.scoreText()
-    $('nA').textContent = ''
     $('nA').innerHTML = names('A')
     $('nB').innerHTML = names('B')
     $('gA').textContent = String(game.games.A)
@@ -186,9 +199,8 @@ export function startHost(root: HTMLElement) {
   $('hint').textContent = 'Il primo giocatore può avviare dal telefono, oppure premi Invio / il pulsante sulla TV.'
   drawRoster()
 
-  navigator.wakeLock?.request('screen').catch(() => { })
+  navigator.wakeLock?.request('screen').catch(() => {})
 
-  // ── Loop ─────────────────────────────────────────────────
   let last = performance.now()
   const frame = (t: number) => {
     const dt = Math.min(0.05, (t - last) / 1000)

@@ -230,18 +230,50 @@ export class View {
     loadModel(p.char.model).then((gltf) => {
       if (!gltf || !this.views.has(p.id)) return
       const model = cloneSkinned(gltf.scene)
-      model.scale.setScalar(p.char.scale)
-      model.rotation.y = p.char.yaw
+
       model.traverse((o) => {
         if ((o as THREE.Mesh).isMesh) {
-          o.castShadow = true
-          o.receiveShadow = true
+          const mesh = o as THREE.Mesh
+          mesh.castShadow = true
+          mesh.receiveShadow = true
+          // Evita che Three.js nasconda SkinnedMesh scalate mentre l'ombra resta visibile
+          mesh.frustumCulled = false
+
+          const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
+          for (const m of mats) {
+            if (!m) continue
+            m.side = THREE.DoubleSide
+            // Corregge materiali esportati da FBX/Blender con alpha=0 per errore
+            if (m.transparent && m.opacity === 0) {
+              m.transparent = false
+              m.opacity = 1
+            }
+          }
         }
       })
+
+      // Normalizza automaticamente altezza (1.9m * p.char.scale) e appoggia i piedi a terra (y = 0)
+      model.updateMatrixWorld(true)
+      const box = new THREE.Box3().setFromObject(model)
+      const size = box.getSize(new THREE.Vector3())
+      const maxDim = Math.max(size.x, size.y, size.z)
+      const normScale = maxDim > 0 ? (1.9 / maxDim) * p.char.scale : p.char.scale
+
+      const wrapper = new THREE.Group()
+      model.scale.setScalar(normScale)
+      model.updateMatrixWorld(true)
+      const scaledBox = new THREE.Box3().setFromObject(model)
+      const center = scaledBox.getCenter(new THREE.Vector3())
+      model.position.set(-center.x, -scaledBox.min.y, -center.z)
+
+      wrapper.add(model)
+      wrapper.rotation.y = p.char.yaw
+
       if (v.fallback) body.remove(v.fallback)
       v.fallback = null
       v.arm = null
-      body.add(model)
+      body.add(wrapper)
+
       v.mixer = new THREE.AnimationMixer(model)
       for (const key of ['idle', 'run', 'swing'] as const) {
         const clip = gltf.animations.find((c) => CLIP_MATCH[key].test(c.name))

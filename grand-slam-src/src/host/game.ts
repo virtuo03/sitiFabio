@@ -35,6 +35,15 @@ export interface Ball {
   vz: number
 }
 
+export interface HitEvent {
+  x: number
+  y: number
+  z: number
+  perfect: boolean
+  power: number
+  team: Team
+}
+
 export type Phase = 'serve' | 'rally' | 'point' | 'ended'
 
 export interface HumanSeat {
@@ -60,6 +69,7 @@ export class Game {
   lastShotBy = ''
   shotFeedback = ''
   winner: Team | null = null
+  hitStop = 0 // micro-pausa di 0.04s sui colpi perfetti
   private lastHit: Team | null = null
   private bounces = 0
   private postPointBounces = 0
@@ -68,7 +78,8 @@ export class Game {
 
   onChange?: () => void
   onSwing?: (p: GPlayer) => void
-  onBounce?: () => void
+  onHit?: (ev: HitEvent) => void
+  onBounce?: (x: number, z: number, speed: number) => void
 
   constructor(humans: HumanSeat[]) {
     for (const h of humans) {
@@ -161,12 +172,14 @@ export class Game {
     const dist = Math.hypot(b.x - p.x, b.z - p.z)
     const maxReach = p.bot ? REACH : REACH_HUMAN
     const timingQuality = isServe ? 0.92 : clamp(1.18 - (dist / maxReach) * 0.85, 0.35, 1)
+    const isPerfect = !isServe && timingQuality >= 0.88
 
     this.lastShotBy = p.id
     if (isServe) {
       this.shotFeedback = 'Servizio!'
-    } else if (timingQuality >= 0.88) {
+    } else if (isPerfect) {
       this.shotFeedback = 'PERFETTO! ⚡'
+      this.hitStop = 0.04
     } else if (timingQuality >= 0.65) {
       this.shotFeedback = 'Buon tiro!'
     } else {
@@ -187,6 +200,30 @@ export class Game {
     b.vz = (tz - b.z) / T
     this.lastHit = p.team
     this.bounces = 0
+
+    this.onHit?.({
+      x: b.x,
+      y: b.y,
+      z: b.z,
+      perfect: isPerfect,
+      power: pw,
+      team: p.team,
+    })
+  }
+
+  /** Punto di atterraggio previsto sul campo (y = BALL_R) durante lo scambio prima del primo rimbalzo. */
+  predictedBounce(): { x: number; z: number; timeLeft: number } | null {
+    if (this.phase !== 'rally' || this.bounces > 0) return null
+    const b = this.ball
+    const disc = b.vy * b.vy + 2 * G * Math.max(b.y - BALL_R, 0)
+    if (disc < 0) return null
+    const t = (b.vy + Math.sqrt(disc)) / G
+    if (t <= 0 || t > 3) return null
+    return {
+      x: b.x + b.vx * t,
+      z: b.z + b.vz * t,
+      timeLeft: t,
+    }
   }
 
   private startServe() {
@@ -195,6 +232,7 @@ export class Game {
     this.serverId = s.id
     this.phase = 'serve'
     this.timer = 0
+    this.hitStop = 0
     this.lastHit = null
     this.bounces = 0
     this.postPointBounces = 0
@@ -234,6 +272,11 @@ export class Game {
   }
 
   update(dt: number) {
+    if (this.hitStop > 0) {
+      this.hitStop = Math.max(0, this.hitStop - dt)
+      return
+    }
+
     for (const p of this.players) {
       p.cooldown = Math.max(0, p.cooldown - dt)
       p.swingT = Math.max(0, p.swingT - dt)
@@ -312,14 +355,14 @@ export class Game {
         b.vz *= 0.86
         if (Math.abs(b.vy) < 1.2) b.vy = 0
         this.handleBounce()
-        if (impactSpeed > 1.4) this.onBounce?.()
+        if (impactSpeed > 1.4) this.onBounce?.(b.x, b.z, impactSpeed)
       } else {
         this.postPointBounces++
         if (this.postPointBounces <= 1 && impactSpeed > 2.2) {
           b.vy *= -0.35
           b.vx *= 0.55
           b.vz *= 0.55
-          this.onBounce?.()
+          this.onBounce?.(b.x, b.z, impactSpeed)
         } else {
           b.vy = 0
           b.vx *= 0.4

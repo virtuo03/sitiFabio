@@ -12,8 +12,26 @@ const animationCache = new Map<string, Promise<THREE.AnimationClip[]>>()
 const loader = new GLTFLoader()
 const fbxLoader = new FBXLoader()
 
+const TRAIL_LEN = 18
+
 type ModelAsset = { scene: THREE.Group | THREE.Object3D; animations: THREE.AnimationClip[] }
 type AnimationKey = 'idle' | 'run' | 'swing'
+
+interface Particle {
+  mesh: THREE.Mesh
+  vx: number
+  vy: number
+  vz: number
+  life: number
+  maxLife: number
+}
+
+interface CrowdMember {
+  x: number
+  y: number
+  z: number
+  phase: number
+}
 
 /** Carica i GLB già usati dagli altri personaggi. */
 function loadGltf(url: string): Promise<GLTF | null> {
@@ -79,11 +97,9 @@ function loadAnimationClips(url: string): Promise<THREE.AnimationClip[]> {
   return p
 }
 
-// Nomi delle animazioni cercati nel tuo modello (non importa maiuscole/minuscole)
 const CLIP_MATCH: Record<AnimationKey, RegExp> = {
   idle: /idle|stand|wait/i,
   run: /run|walk|move|jog/i,
-  // Nel calcio-tennis il vecchio slot swing viene usato per il calcio.
   swing: /kick|shot|volley|shoot|swing|hit|serve|attack/i,
 }
 
@@ -102,8 +118,38 @@ export class View {
   private renderer: THREE.WebGLRenderer
   private scene = new THREE.Scene()
   private camera = new THREE.PerspectiveCamera(42, 16 / 9, 0.1, 200)
+  private baseCamPos = new THREE.Vector3(0, 14.2, 20.5)
   private ball: THREE.Group
   private ballShadow: THREE.Mesh
+
+  // Cerchio di rimbalzo previsto a terra
+  private targetGroup: THREE.Group
+  private targetOuterRing: THREE.Mesh
+  private targetInnerDisc: THREE.Mesh
+
+  // Scia dinamica della palla
+  private trailPoints: THREE.Vector3[] = []
+  private trailMesh: THREE.Mesh
+  private trailGeo: THREE.BufferGeometry
+  private trailMat: THREE.MeshBasicMaterial
+
+  // Stadio: pubblico animato e tabellone 3D
+  private crowdBodyMesh: THREE.InstancedMesh | null = null
+  private crowdHeadMesh: THREE.InstancedMesh | null = null
+  private crowdOutlineMesh: THREE.InstancedMesh | null = null
+  private crowdData: CrowdMember[] = []
+  private crowdDummy = new THREE.Object3D()
+
+  private scoreboardCanvas: HTMLCanvasElement | null = null
+  private scoreboardTex: THREE.CanvasTexture | null = null
+  private lastBoardKey = ''
+
+  // Screen shake e particelle
+  private shakeTime = 0
+  private shakeIntensity = 0
+  private particles: Particle[] = []
+  private particleGeo = new THREE.SphereGeometry(0.075, 8, 8)
+
   private views = new Map<string, PlayerView>()
   private clock = 0
 
@@ -112,19 +158,32 @@ export class View {
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
     this.renderer.shadowMap.enabled = true
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping
+    this.renderer.toneMappingExposure = 0.5
     host.appendChild(this.renderer.domElement)
 
     // Sfondo carta grezza coordinato al CSS (#EFECE6)
     this.scene.background = new THREE.Color(0xefece6)
-    this.scene.fog = new THREE.Fog(0xefece6, 42, 85)
+    this.scene.fog = new THREE.Fog(0xefece6, 52, 105)
 
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0xe5dfd3, 1.35))
-    const sun = new THREE.DirectionalLight(0xffffff, 1.6)
-    sun.position.set(-8, 20, 11)
+    // 1. Luce ambientale contenuta per dare contrasto alle ombre e saturare i colori
+    const hemi = new THREE.HemisphereLight(0xeef6ff, 0x7c7468, 0.35)
+    this.scene.add(hemi)
+
+    // 2. Luce principale calda angolata (stile sole pomeridiano + fari stadio)
+    const sun = new THREE.DirectionalLight(0xfff5e0, 1.25)
+    sun.position.set(-11, 21, 13)
     sun.castShadow = true
     sun.shadow.mapSize.set(2048, 2048)
-    Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 16, bottom: -16, near: 1, far: 50 })
+    sun.shadow.bias = -0.0004
+    sun.shadow.normalBias = 0.025
+    Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 2, far: 60 })
     this.scene.add(sun)
+
+    // 3. Rim light fredda dal fondo per staccare personaggi e rete dallo sfondo
+    const rim = new THREE.DirectionalLight(0x9be7ff, 0.4)
+    rim.position.set(10, 12, -18)
+    this.scene.add(rim)
 
     this.buildCourt()
 
@@ -149,8 +208,87 @@ export class View {
     this.ballShadow.rotation.x = -Math.PI / 2
     this.scene.add(this.ballShadow)
 
+    // Cerchio di rimbalzo a terra (Target Ring)
+    this.targetGroup = new THREE.Group()
+    this.targetGroup.visible = false
+    this.targetGroup.position.y = 0.018
+
+    const targetBorder = new THREE.Mesh(
+      new THREE.RingGeometry(0.42, 0.56, 32),
+      new THREE.MeshBasicMaterial({ color: 0x111111 }),
+    )
+    targetBorder.rotation.x = -Math.PI / 2
+
+    this.targetOuterRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.45, 0.53, 32),
+      new THREE.MeshBasicMaterial({ color: 0xff5d73 }),
+    )
+    this.targetOuterRing.rotation.x = -Math.PI / 2
+    this.targetOuterRing.position.y = 0.002
+
+    this.targetInnerDisc = new THREE.Mesh(
+      new THREE.CircleGeometry(0.32, 24),
+      new THREE.MeshBasicMaterial({ color: 0xffe047, transparent: true, opacity: 0.72 }),
+    )
+    this.targetInnerDisc.rotation.x = -Math.PI / 2
+    this.targetInnerDisc.position.y = 0.003
+
+    this.targetGroup.add(targetBorder, this.targetOuterRing, this.targetInnerDisc)
+    this.scene.add(this.targetGroup)
+
+    // Scia della palla (Ribbon Mesh)
+    this.trailGeo = new THREE.BufferGeometry()
+    const positions = new Float32Array(TRAIL_LEN * 2 * 3)
+    this.trailGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3))
+    const indices: number[] = []
+    for (let i = 0; i < TRAIL_LEN - 1; i++) {
+      const a = i * 2
+      const b = a + 1
+      const c = a + 2
+      const d = a + 3
+      indices.push(a, b, c, b, d, c)
+    }
+    this.trailGeo.setIndex(indices)
+
+    this.trailMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.65,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    })
+    this.trailMesh = new THREE.Mesh(this.trailGeo, this.trailMat)
+    this.trailMesh.frustumCulled = false
+    this.scene.add(this.trailMesh)
+
     addEventListener('resize', () => this.resize())
     this.resize()
+  }
+
+  /** Attiva micro-scossa della telecamera */
+  triggerShake(intensity = 0.25, duration = 0.16) {
+    this.shakeIntensity = Math.max(this.shakeIntensity, intensity)
+    this.shakeTime = Math.max(this.shakeTime, duration)
+  }
+
+  /** Emette particelle cartoon (impatto racchetta o rimbalzo sul campo) */
+  spawnParticles(x: number, y: number, z: number, color: number, count = 12, speed = 4.5) {
+    for (let i = 0; i < count; i++) {
+      const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 1 })
+      const mesh = new THREE.Mesh(this.particleGeo, mat)
+      mesh.position.set(x, y, z)
+      const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.5
+      const horiz = speed * (0.45 + Math.random() * 0.75)
+      this.scene.add(mesh)
+      this.particles.push({
+        mesh,
+        vx: Math.cos(angle) * horiz,
+        vy: 1.8 + Math.random() * speed * 0.75,
+        vz: Math.sin(angle) * horiz,
+        life: 0,
+        maxLife: 0.26 + Math.random() * 0.16,
+      })
+    }
   }
 
   private resize() {
@@ -159,14 +297,15 @@ export class View {
     this.renderer.setSize(w, h)
     this.camera.aspect = w / h
     const back = Math.max(1, 1.78 / this.camera.aspect)
-    this.camera.position.set(0, 15 * back, 19 * back)
-    this.camera.lookAt(0, 0, 0.5)
+    this.baseCamPos.set(0, 14.2 * back, 20.5 * back)
+    this.camera.position.copy(this.baseCamPos)
+    this.camera.lookAt(0, 0.7, -0.4)
     this.camera.updateProjectionMatrix()
   }
 
   private buildCourt() {
     const flat = (c: number) => new THREE.MeshBasicMaterial({ color: c })
-    const lit = (c: number) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.95 })
+    const lit = (c: number, roughness = 0.85) => new THREE.MeshStandardMaterial({ color: c, roughness })
 
     const plane = (w: number, l: number, mat: THREE.Material, y: number, x = 0, z = 0, shadow = false) => {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(w, l), mat)
@@ -175,6 +314,21 @@ export class View {
       m.receiveShadow = shadow
       this.scene.add(m)
       return m
+    }
+
+    const inkBox = (w: number, h: number, d: number, color: number, x: number, y: number, z: number, border = 0.065) => {
+      const g = new THREE.Group()
+      const fill = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), lit(color))
+      fill.castShadow = true
+      fill.receiveShadow = true
+      const out = new THREE.Mesh(
+        new THREE.BoxGeometry(w + border, h + border, d + border),
+        new THREE.MeshBasicMaterial({ color: 0x111111, side: THREE.BackSide }),
+      )
+      g.add(fill, out)
+      g.position.set(x, y, z)
+      this.scene.add(g)
+      return g
     }
 
     const totalW = COURT.halfW * 2 + 3.4
@@ -187,10 +341,10 @@ export class View {
     plane(totalW + 0.24, totalL + 0.24, flat(0x111111), -0.01, 0, 0)
 
     // 3. Area esterna (out) color bianco / crema chiaro
-    plane(totalW, totalL, lit(0xffffff), 0, 0, 0, true)
+    plane(totalW, totalL, lit(0xf4f1ea, 0.9), 0, 0, 0, true)
 
     // 4. Superficie campo verde lime pop (#B8F246)
-    plane(COURT.halfW * 2, COURT.halfL * 2, lit(0xb8f246), 0.005, 0, 0, true)
+    plane(COURT.halfW * 2, COURT.halfL * 2, lit(0x9ee02b, 0.88), 0.005, 0, 0, true)
 
     // 5. Righe del campo nere piene (stile disegno a inchiostro)
     const inkLine = (w: number, l: number, x: number, z: number) => plane(w, l, flat(0x111111), 0.012, x, z)
@@ -244,6 +398,240 @@ export class View {
       cap.position.set(px, 1.12, 0)
       this.scene.add(cap)
     }
+
+    // ── 7. STADIO: MURETTI PERIMETRALI & SPONSOR POP ─────────
+    const wallH = 0.85
+    const wallT = 0.34
+    const halfArenaW = totalW / 2 + 0.45
+    const halfArenaL = totalL / 2 + 0.45
+
+    // Muretto di fondo (lato Rosso) e due muretti laterali
+    inkBox(halfArenaW * 2 + wallT, wallH, wallT, 0xffffff, 0, wallH / 2, -halfArenaL)
+    inkBox(wallT, wallH, halfArenaL * 2, 0xffffff, -halfArenaW, wallH / 2, 0)
+    inkBox(wallT, wallH, halfArenaL * 2, 0xffffff, halfArenaW, wallH / 2, 0)
+
+    // Cartelloni sponsor frontali
+    const banners = [
+      { text: 'GRAND SLAM', bg: '#FFE047', x: -3.8 },
+      { text: 'PARTY ARENA', bg: '#6EE2FF', x: 0 },
+      { text: 'SMASH IT!', bg: '#FF6B57', x: 3.8 },
+    ]
+    for (const b of banners) {
+      const panel = new THREE.Mesh(
+        new THREE.PlaneGeometry(3.4, 0.64),
+        new THREE.MeshBasicMaterial({ map: makeBannerTexture(b.text, b.bg) }),
+      )
+      panel.position.set(b.x, 0.44, -halfArenaL + wallT / 2 + 0.02)
+      this.scene.add(panel)
+    }
+
+    // ── 8. TRIBUNE A GRADONI (3 lati: fondo + sinistro + destro) ──
+    const tiers = 3
+    const stepH = 0.65
+    const stepD = 0.95
+    const tierColors = [0xf2c92e, 0x4bc5e8, 0xe85846]
+    this.crowdData = []
+
+    for (let i = 0; i < tiers; i++) {
+      const y = wallH + i * stepH + stepH / 2
+      const offset = i * stepD + stepD / 2
+
+      // Gradinata di fondo
+      const backZ = -halfArenaL - offset
+      const backW = halfArenaW * 2 + (i + 1) * stepD * 2
+      inkBox(backW, stepH, stepD, tierColors[i % tierColors.length], 0, y, backZ, 0.07)
+
+      for (let sx = -backW / 2 + 0.85; sx <= backW / 2 - 0.85; sx += 0.95) {
+        if (Math.random() > 0.14) {
+          this.crowdData.push({
+            x: sx + (Math.random() - 0.5) * 0.2,
+            y: wallH + (i + 1) * stepH,
+            z: backZ,
+            phase: Math.random() * Math.PI * 2,
+          })
+        }
+      }
+
+      // Gradinate laterali (Sinistra Blu, Destra Rosso)
+      for (const side of [-1, 1]) {
+        const sideX = side * (halfArenaW + offset)
+        const sideL = halfArenaL * 2
+        inkBox(stepD, stepH, sideL, side === -1 ? 0x4bc5e8 : 0xe85846, sideX, y, 0, 0.07)
+
+        for (let sz = -halfArenaL + 0.9; sz <= halfArenaL - 0.9; sz += 1.05) {
+          if (Math.random() > 0.16) {
+            this.crowdData.push({
+              x: sideX,
+              y: wallH + (i + 1) * stepH,
+              z: sz + (Math.random() - 0.5) * 0.2,
+              phase: Math.random() * Math.PI * 2,
+            })
+          }
+        }
+      }
+    }
+
+    // ── 9. PUBBLICO ANIMATO (InstancedMesh) ──────────────────
+    const count = this.crowdData.length
+    const bodyGeo = new THREE.CapsuleGeometry(0.18, 0.28, 4, 8)
+    const headGeo = new THREE.SphereGeometry(0.16, 10, 10)
+    const outGeo = new THREE.CapsuleGeometry(0.215, 0.31, 4, 8)
+
+    this.crowdBodyMesh = new THREE.InstancedMesh(bodyGeo, lit(0xffffff, 0.75), count)
+    this.crowdHeadMesh = new THREE.InstancedMesh(headGeo, lit(0xf7cfa4, 0.75), count)
+    this.crowdOutlineMesh = new THREE.InstancedMesh(
+      outGeo,
+      new THREE.MeshBasicMaterial({ color: 0x111111, side: THREE.BackSide }),
+      count,
+    )
+
+    const shirtPalette = [0xf2c92e, 0x9ee02b, 0x4bc5e8, 0xe85846, 0xf7f5f0, 0xa86be8]
+    const col = new THREE.Color()
+
+    for (let i = 0; i < count; i++) {
+      const c = this.crowdData[i]
+      col.setHex(shirtPalette[i % shirtPalette.length])
+      this.crowdBodyMesh.setColorAt(i, col)
+
+      this.crowdDummy.position.set(c.x, c.y + 0.28, c.z)
+      this.crowdDummy.updateMatrix()
+      this.crowdBodyMesh.setMatrixAt(i, this.crowdDummy.matrix)
+      this.crowdOutlineMesh.setMatrixAt(i, this.crowdDummy.matrix)
+
+      this.crowdDummy.position.set(c.x, c.y + 0.64, c.z)
+      this.crowdDummy.updateMatrix()
+      this.crowdHeadMesh.setMatrixAt(i, this.crowdDummy.matrix)
+    }
+    this.scene.add(this.crowdBodyMesh, this.crowdHeadMesh, this.crowdOutlineMesh)
+
+    // ── 10. TABELLONE SEGNAPUNTI 3D GIGANTE SUL FONDO ───────
+    const boardZ = -halfArenaL - tiers * stepD - 0.55
+    const boardY = 4.65
+    inkBox(0.32, 3.6, 0.32, 0x111111, -2.5, 2.2, boardZ)
+    inkBox(0.32, 3.6, 0.32, 0x111111, 2.5, 2.2, boardZ)
+    inkBox(6.8, 2.45, 0.42, 0x111111, 0, boardY, boardZ, 0.1)
+
+    this.scoreboardCanvas = document.createElement('canvas')
+    this.scoreboardCanvas.width = 640
+    this.scoreboardCanvas.height = 230
+    this.scoreboardTex = new THREE.CanvasTexture(this.scoreboardCanvas)
+    this.scoreboardTex.colorSpace = THREE.SRGBColorSpace
+
+    const screenMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(6.4, 2.15),
+      new THREE.MeshBasicMaterial({ map: this.scoreboardTex }),
+    )
+    screenMesh.position.set(0, boardY, boardZ + 0.23)
+    this.scene.add(screenMesh)
+    this.drawScoreboard(null)
+
+    // ── 11. SEGGIOLONE ARBITRO, PANCHINE & CESTA PALLINE ────
+    const chairX = -COURT.halfW - 1.15
+    inkBox(0.1, 1.85, 0.1, 0x111111, chairX - 0.25, 0.92, -0.3)
+    inkBox(0.1, 1.85, 0.1, 0x111111, chairX + 0.25, 0.92, -0.3)
+    inkBox(0.1, 1.85, 0.1, 0x111111, chairX - 0.25, 0.92, 0.3)
+    inkBox(0.1, 1.85, 0.1, 0x111111, chairX + 0.25, 0.92, 0.3)
+    inkBox(0.68, 0.12, 0.68, 0xf2c92e, chairX, 1.85, 0)
+    inkBox(0.68, 0.55, 0.12, 0xf2c92e, chairX, 2.15, -0.28)
+
+    inkBox(0.65, 0.42, 2.2, 0x4bc5e8, COURT.halfW + 1.1, 0.21, 3.2)
+    inkBox(0.65, 0.42, 2.2, 0xe85846, COURT.halfW + 1.1, 0.21, -3.2)
+    inkBox(0.45, 0.55, 0.45, 0x9ee02b, chairX, 0.28, 1.15)
+
+    // ── 12. TORRI FARO AGLI ANGOLI CON PANNELLO ACCESO ───────
+    const lightCorners = [
+      [-halfArenaW - 2.9, -halfArenaL - 2.9],
+      [halfArenaW + 2.9, -halfArenaL - 2.9],
+      [-halfArenaW - 2.9, halfArenaL + 0.4],
+      [halfArenaW + 2.9, halfArenaL + 0.4],
+    ]
+    for (const [lx, lz] of lightCorners) {
+      inkBox(0.28, 7.6, 0.28, 0x262626, lx, 3.8, lz)
+      const head = inkBox(1.45, 0.68, 0.36, 0x262626, lx, 7.75, lz)
+      head.lookAt(0, 0, 0)
+
+      // Vetro luminoso rivolto verso il campo
+      const lamp = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.26, 0.48),
+        new THREE.MeshBasicMaterial({ color: 0xfff8c9 }),
+      )
+      lamp.position.set(0, 0, 0.19)
+      head.add(lamp)
+    }
+  }
+
+  private drawScoreboard(game: Game | null) {
+    if (!this.scoreboardCanvas || !this.scoreboardTex) return
+    const key = game
+      ? `${game.games.A}-${game.games.B}|${game.scoreText().join('-')}|${game.server}|${game.message}`
+      : 'LOBBY'
+    if (key === this.lastBoardKey) return
+    this.lastBoardKey = key
+
+    const cv = this.scoreboardCanvas
+    const g = cv.getContext('2d')!
+    g.fillStyle = '#141414'
+    g.fillRect(0, 0, cv.width, cv.height)
+
+    g.strokeStyle = '#FFE047'
+    g.lineWidth = 6
+    g.strokeRect(10, 10, cv.width - 20, cv.height - 20)
+
+    if (!game) {
+      g.fillStyle = '#B8F246'
+      g.font = '400 56px "Anton", "Arial Black", sans-serif'
+      g.textAlign = 'center'
+      g.textBaseline = 'middle'
+      g.fillText('GRAND SLAM PARTY', cv.width / 2, cv.height / 2 - 14)
+
+      g.fillStyle = '#FFFFFF'
+      g.font = '700 22px "Space Grotesk", sans-serif'
+      g.fillText('IN ATTESA DEI GIOCATORI IN CAMPO', cv.width / 2, cv.height / 2 + 38)
+      this.scoreboardTex.needsUpdate = true
+      return
+    }
+
+    const [pa, pb] = game.scoreText()
+
+    g.fillStyle = '#9E9A90'
+    g.font = '700 18px "Space Grotesk", sans-serif'
+    g.textAlign = 'center'
+    g.fillText('GAME', 435, 34)
+    g.fillText('PUNTI', 555, 34)
+
+    const drawRow = (y: number, label: string, color: string, games: number, pts: string, serving: boolean) => {
+      g.fillStyle = color
+      g.fillRect(26, y - 26, 14, 52)
+
+      g.fillStyle = '#FFFFFF'
+      g.font = '400 34px "Anton", "Arial Black", sans-serif'
+      g.textAlign = 'left'
+      g.textBaseline = 'middle'
+      g.fillText(`${label}${serving ? '  ●' : ''}`, 54, y + 2)
+
+      g.fillStyle = '#242424'
+      g.fillRect(392, y - 25, 86, 50)
+      g.fillStyle = '#FFE047'
+      g.textAlign = 'center'
+      g.fillText(String(games), 435, y + 2)
+
+      g.fillStyle = '#B8F246'
+      g.fillRect(500, y - 25, 110, 50)
+      g.fillStyle = '#111111'
+      g.fillText(pts, 555, y + 2)
+    }
+
+    drawRow(82, 'SQUADRA BLU', '#6EE2FF', game.games.A, pa, game.server === 'A')
+    drawRow(152, 'SQUADRA ROSSA', '#FF6B57', game.games.B, pb, game.server === 'B')
+
+    if (game.message) {
+      g.fillStyle = '#FFE047'
+      g.font = '400 24px "Anton", "Arial Black", sans-serif'
+      g.textAlign = 'center'
+      g.fillText(game.message.toUpperCase(), cv.width / 2, 202)
+    }
+
+    this.scoreboardTex.needsUpdate = true
   }
 
   // ── Personaggi ───────────────────────────────────────────
@@ -252,7 +640,6 @@ export class View {
     const body = new THREE.Group()
     root.add(body)
 
-    // Cerchio a terra bicolore con bordo nero
     const ringOuter = new THREE.Mesh(
       new THREE.RingGeometry(0.68, 0.96, 32),
       new THREE.MeshBasicMaterial({ color: 0x111111 }),
@@ -280,8 +667,6 @@ export class View {
     const v: PlayerView = { root, body, arm: fb.arm, fallback: fb.group, mixer: null, actions: {}, current: null, label }
     this.views.set(p.id, v)
 
-    // Il modello può essere GLB (personaggi esistenti) oppure FBX (Ugo/Mixamo).
-    // Le animazioni possono essere incorporate nel modello o caricate da FBX separati.
     Promise.all([
       loadCharacterAsset(p.char.model),
       Promise.all(
@@ -313,7 +698,6 @@ export class View {
         }
       })
 
-      // Normalizza automaticamente altezza (1.9m * p.char.scale) e appoggia i piedi a terra (y = 0)
       model.updateMatrixWorld(true)
       const box = new THREE.Box3().setFromObject(model)
       const size = box.getSize(new THREE.Vector3())
@@ -337,14 +721,12 @@ export class View {
 
       v.mixer = new THREE.AnimationMixer(model)
 
-      // Prima cerchiamo clip eventualmente incorporate nel modello.
       const clipsByKey: Partial<Record<AnimationKey, THREE.AnimationClip>> = {}
       for (const key of ['idle', 'run', 'swing'] as const) {
         const clip = asset.animations.find((c) => CLIP_MATCH[key].test(c.name))
         if (clip) clipsByKey[key] = clip
       }
 
-      // I clip esterni Mixamo hanno priorità sui clip incorporati.
       for (const item of externalAnimations) {
         const clip = item.clips[0]
         if (clip) {
@@ -374,24 +756,164 @@ export class View {
   clearPlayers() {
     for (const v of this.views.values()) this.scene.remove(v.root)
     this.views.clear()
+    this.trailPoints = []
+  }
+
+  private updateTrail(pos: THREE.Vector3, active: boolean, shotFeedback: string) {
+    if (!active) {
+      this.trailPoints = []
+      this.trailMesh.visible = false
+      return
+    }
+
+    this.trailPoints.unshift(pos.clone())
+    if (this.trailPoints.length > TRAIL_LEN) this.trailPoints.pop()
+
+    if (this.trailPoints.length < 2) {
+      this.trailMesh.visible = false
+      return
+    }
+
+    this.trailMesh.visible = true
+    if (shotFeedback.startsWith('PERFETTO')) {
+      this.trailMat.color.setHex(0xffc94d)
+      this.trailMat.opacity = 0.88
+    } else if (shotFeedback === 'Servizio!') {
+      this.trailMat.color.setHex(0x4fd5ff)
+      this.trailMat.opacity = 0.72
+    } else {
+      this.trailMat.color.setHex(0xffffff)
+      this.trailMat.opacity = 0.62
+    }
+
+    const attr = this.trailGeo.getAttribute('position') as THREE.BufferAttribute
+    const maxWidth = shotFeedback.startsWith('PERFETTO') ? 0.24 : 0.16
+
+    for (let i = 0; i < TRAIL_LEN; i++) {
+      const pt = this.trailPoints[Math.min(i, this.trailPoints.length - 1)]
+      const t = 1 - i / (TRAIL_LEN - 1)
+      const halfW = maxWidth * t * t
+      attr.setXYZ(i * 2, pt.x - halfW, pt.y, pt.z)
+      attr.setXYZ(i * 2 + 1, pt.x + halfW, pt.y, pt.z)
+    }
+    attr.needsUpdate = true
+  }
+
+  private updateTargetRing(game: Game | null) {
+    const pred = game?.predictedBounce() ?? null
+    if (!pred) {
+      this.targetGroup.visible = false
+      return
+    }
+
+    this.targetGroup.visible = true
+    this.targetGroup.position.set(pred.x, 0.018, pred.z)
+
+    const inBounds = Math.abs(pred.x) <= COURT.halfW && Math.abs(pred.z) <= COURT.halfL
+    const ringMat = this.targetOuterRing.material as THREE.MeshBasicMaterial
+    const discMat = this.targetInnerDisc.material as THREE.MeshBasicMaterial
+
+    ringMat.color.setHex(inBounds ? 0xff5d73 : 0x111111)
+    discMat.color.setHex(inBounds ? 0xffe047 : 0xff5d73)
+
+    const urgency = Math.max(0.25, Math.min(1.35, 1.35 - pred.timeLeft * 1.1))
+    this.targetInnerDisc.scale.setScalar(urgency)
+  }
+
+  private updateParticles(dt: number) {
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const pt = this.particles[i]
+      pt.life += dt
+      if (pt.life >= pt.maxLife) {
+        this.scene.remove(pt.mesh)
+        ;(pt.mesh.material as THREE.Material).dispose()
+        this.particles.splice(i, 1)
+        continue
+      }
+      pt.vy -= 14 * dt
+      pt.mesh.position.x += pt.vx * dt
+      pt.mesh.position.y = Math.max(0.03, pt.mesh.position.y + pt.vy * dt)
+      pt.mesh.position.z += pt.vz * dt
+
+      const k = 1 - pt.life / pt.maxLife
+      pt.mesh.scale.setScalar(k)
+      ;(pt.mesh.material as THREE.MeshBasicMaterial).opacity = k
+    }
+  }
+
+  private updateCameraShake(dt: number) {
+    if (this.shakeTime > 0) {
+      this.shakeTime = Math.max(0, this.shakeTime - dt)
+      const k = this.shakeTime / 0.16
+      const mag = this.shakeIntensity * k
+      this.camera.position.set(
+        this.baseCamPos.x + (Math.random() - 0.5) * mag * 2,
+        this.baseCamPos.y + (Math.random() - 0.5) * mag * 2,
+        this.baseCamPos.z + (Math.random() - 0.5) * mag,
+      )
+      if (this.shakeTime === 0) {
+        this.shakeIntensity = 0
+        this.camera.position.copy(this.baseCamPos)
+      }
+    } else {
+      this.camera.position.copy(this.baseCamPos)
+    }
+  }
+
+  private updateCrowd(game: Game | null) {
+    if (!this.crowdBodyMesh || !this.crowdHeadMesh || !this.crowdOutlineMesh) return
+    const cheering = game?.phase === 'point' || game?.phase === 'ended'
+    const freq = cheering ? 14 : 4.5
+    const amp = cheering ? 0.22 : 0.05
+
+    for (let i = 0; i < this.crowdData.length; i++) {
+      const c = this.crowdData[i]
+      const bounce = Math.abs(Math.sin(this.clock * freq + c.phase)) * amp
+
+      this.crowdDummy.position.set(c.x, c.y + 0.28 + bounce, c.z)
+      this.crowdDummy.updateMatrix()
+      this.crowdBodyMesh.setMatrixAt(i, this.crowdDummy.matrix)
+      this.crowdOutlineMesh.setMatrixAt(i, this.crowdDummy.matrix)
+
+      this.crowdDummy.position.set(c.x, c.y + 0.64 + bounce * 1.15, c.z)
+      this.crowdDummy.updateMatrix()
+      this.crowdHeadMesh.setMatrixAt(i, this.crowdDummy.matrix)
+    }
+
+    this.crowdBodyMesh.instanceMatrix.needsUpdate = true
+    this.crowdHeadMesh.instanceMatrix.needsUpdate = true
+    this.crowdOutlineMesh.instanceMatrix.needsUpdate = true
   }
 
   render(game: Game | null, dt: number) {
     this.clock += dt
+    this.updateParticles(dt)
+    this.updateCameraShake(dt)
+    this.updateCrowd(game)
+    this.drawScoreboard(game)
+
     if (game) {
+      const animDt = game.hitStop > 0 ? 0 : dt
       for (const p of game.players) {
         const v = this.views.get(p.id)
         if (v) this.updatePlayer(v, p)
-        if (v?.mixer) v.mixer.update(dt)
+        if (v?.mixer) v.mixer.update(animDt)
       }
       const b = game.ball
       this.ball.position.set(b.x, b.y, b.z)
       this.ballShadow.position.set(b.x, 0.02, b.z)
       const s = Math.max(0.45, 1.25 - b.y * 0.16)
       this.ballShadow.scale.set(s, s, s)
+
+      const ballSpeed = Math.hypot(b.vx, b.vy, b.vz)
+      const showTrail = (game.phase === 'rally' || game.phase === 'point') && ballSpeed > 1.2
+      this.updateTrail(this.ball.position, showTrail, game.shotFeedback)
+      this.updateTargetRing(game)
     } else {
       this.ball.position.set(0, 1.2 + Math.sin(this.clock * 2) * 0.3, 0)
       this.ballShadow.position.set(0, 0.02, 0)
+      this.updateTrail(this.ball.position, false, '')
+      this.targetGroup.visible = false
     }
     this.renderer.render(this.scene, this.camera)
   }
@@ -459,6 +981,27 @@ function makeNetTexture() {
   return tex
 }
 
+// ── Texture cartelloni sponsor stadio ──────────────────────
+function makeBannerTexture(text: string, bg: string) {
+  const cv = document.createElement('canvas')
+  cv.width = 512
+  cv.height = 100
+  const g = cv.getContext('2d')!
+  g.fillStyle = bg
+  g.fillRect(0, 0, cv.width, cv.height)
+  g.strokeStyle = '#111111'
+  g.lineWidth = 10
+  g.strokeRect(5, 5, cv.width - 10, cv.height - 10)
+  g.fillStyle = '#111111'
+  g.font = '400 54px "Anton", "Arial Black", sans-serif'
+  g.textAlign = 'center'
+  g.textBaseline = 'middle'
+  g.fillText(text, cv.width / 2, cv.height / 2 + 3)
+  const tex = new THREE.CanvasTexture(cv)
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
+}
+
 // ── Helper contorno nero cartoon su mesh 3D ───────────────
 function withOutline(mesh: THREE.Mesh, thickness = 1.07) {
   const wrap = new THREE.Group()
@@ -486,7 +1029,6 @@ function makeFallback(c: CharacterDef) {
   head.position.y = 1.75
   group.add(torso, head)
 
-  // Occhietti cartoon bianchi con pupilla nera
   for (const s of [-1, 1]) {
     const sclera = withOutline(new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 10), white), 1.18)
     sclera.position.set(s * 0.11, 1.78, 0.27)

@@ -148,7 +148,18 @@ export function startHost(root: HTMLElement) {
     game = new Game(roster.map((p) => ({ id: p.id, name: p.name, character: p.character, team: p.team })))
     game.players.forEach((p) => view.addPlayer(p))
     game.onSwing = () => sound.play('kick', 0.9)
-    game.onBounce = () => sound.play('bounce', 0.65)
+    game.onHit = (ev) => {
+      if (ev.perfect) {
+        view.triggerShake(0.32, 0.18)
+        view.spawnParticles(ev.x, ev.y, ev.z, 0xffc94d, 18, 6.2)
+      } else {
+        view.spawnParticles(ev.x, ev.y, ev.z, 0xffffff, 8, 3.4)
+      }
+    }
+    game.onBounce = (x, z, speed) => {
+      sound.play('bounce', 0.65)
+      view.spawnParticles(x, 0.08, z, 0xffffff, speed > 6 ? 10 : 5, 2.8)
+    }
     game.onChange = () => {
       if (game?.phase === 'point') {
         sound.play(game.message.startsWith('Rete!') ? 'net' : 'point', 0.85)
@@ -199,7 +210,7 @@ export function startHost(root: HTMLElement) {
   $('hint').textContent = 'Il primo giocatore può avviare dal telefono, oppure premi Invio / il pulsante sulla TV.'
   drawRoster()
 
-  navigator.wakeLock?.request('screen').catch(() => {})
+  navigator.wakeLock?.request('screen').catch(() => { })
 
   let last = performance.now()
   const frame = (t: number) => {

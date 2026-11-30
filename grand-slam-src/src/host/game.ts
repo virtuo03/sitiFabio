@@ -164,7 +164,7 @@ export class Game {
 
     this.lastShotBy = p.id
     if (isServe) {
-      this.shotFeedback = 'Servizio!'
+      this.shotFeedback = 'Battuta!'
     } else if (timingQuality >= 0.88) {
       this.shotFeedback = 'PERFETTO! ⚡'
     } else if (timingQuality >= 0.65) {
@@ -373,8 +373,26 @@ export class Game {
 
     const dx = tx - p.x
     const dz = tz - p.z
-    p.inX = Math.abs(dx) < 0.12 ? 0 : clamp(dx * 2.5, -1, 1)
-    p.inY = Math.abs(dz) < 0.12 ? 0 : clamp(-dz * 2.5, -1, 1)
+
+    // Zona morta più ampia: quando il personaggio è arrivato,
+    // ignora le piccole variazioni della previsione di rimbalzo.
+    // La portata di ricezione è 1.8 m, quindi può fermarsi con margine.
+    const distance = Math.hypot(dx, dz)
+    const ARRIVAL_DEAD_ZONE = 0.48
+
+    if (distance < ARRIVAL_DEAD_ZONE) {
+      p.inX = 0
+      p.inY = 0
+    } else {
+      // Avvicinamento progressivo: evita correzioni nervose nell'ultimo tratto.
+      const approach = clamp((distance - ARRIVAL_DEAD_ZONE) / 0.9, 0.35, 1)
+      p.inX = clamp(dx * 1.8 * approach, -1, 1)
+      p.inY = clamp(-dz * 1.8 * approach, -1, 1)
+
+      // Elimina input residui troppo piccoli che causano passettini.
+      if (Math.abs(p.inX) < 0.12) p.inX = 0
+      if (Math.abs(p.inY) < 0.12) p.inY = 0
+    }
   }
 
   scoreText(): [string, string] {

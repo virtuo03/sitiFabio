@@ -1,15 +1,22 @@
 import * as THREE from 'three'
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js'
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import type { CharacterDef } from '../characters'
 import { COURT, type Game, type GPlayer } from './game'
 
 const TEAM_COLOR = { A: 0x6ee2ff, B: 0xff6b57 }
 const gltfCache = new Map<string, Promise<GLTF | null>>()
+const fbxCache = new Map<string, Promise<THREE.Group | null>>()
+const animationCache = new Map<string, Promise<THREE.AnimationClip[]>>()
 const loader = new GLTFLoader()
+const fbxLoader = new FBXLoader()
 
-/** Carica un .glb solo se esiste davvero (evita errori quando il file manca). */
-function loadModel(url: string): Promise<GLTF | null> {
+type ModelAsset = { scene: THREE.Group | THREE.Object3D; animations: THREE.AnimationClip[] }
+type AnimationKey = 'idle' | 'run' | 'swing'
+
+/** Carica i GLB già usati dagli altri personaggi. */
+function loadGltf(url: string): Promise<GLTF | null> {
   let p = gltfCache.get(url)
   if (!p) {
     p = (async () => {
@@ -27,11 +34,57 @@ function loadModel(url: string): Promise<GLTF | null> {
   return p
 }
 
+/** Carica e mette in cache un FBX (modello o animazione Mixamo). */
+function loadFbx(url: string): Promise<THREE.Group | null> {
+  let p = fbxCache.get(url)
+  if (!p) {
+    p = fbxLoader.loadAsync(url).catch((error) => {
+      console.warn(`[FBX] Impossibile caricare ${url}`, error)
+      return null
+    })
+    fbxCache.set(url, p)
+  }
+  return p
+}
+
+/** Restituisce modello e animazioni incorporate, indipendentemente dal formato. */
+async function loadCharacterAsset(url: string): Promise<ModelAsset | null> {
+  if (/\.fbx(?:$|\?)/i.test(url)) {
+    const fbx = await loadFbx(url)
+    return fbx ? { scene: fbx, animations: fbx.animations ?? [] } : null
+  }
+  const gltf = await loadGltf(url)
+  return gltf ? { scene: gltf.scene, animations: gltf.animations ?? [] } : null
+}
+
+/** Carica i clip FBX separati scaricati da Mixamo (Without Skin). */
+function loadAnimationClips(url: string): Promise<THREE.AnimationClip[]> {
+  let p = animationCache.get(url)
+  if (!p) {
+    p = (async () => {
+      try {
+        if (/\.fbx(?:$|\?)/i.test(url)) {
+          const fbx = await loadFbx(url)
+          return fbx?.animations ?? []
+        }
+        const gltf = await loadGltf(url)
+        return gltf?.animations ?? []
+      } catch (error) {
+        console.warn(`[ANIMATION] Impossibile caricare ${url}`, error)
+        return []
+      }
+    })()
+    animationCache.set(url, p)
+  }
+  return p
+}
+
 // Nomi delle animazioni cercati nel tuo modello (non importa maiuscole/minuscole)
-const CLIP_MATCH: Record<'idle' | 'run' | 'swing', RegExp> = {
+const CLIP_MATCH: Record<AnimationKey, RegExp> = {
   idle: /idle|stand|wait/i,
   run: /run|walk|move|jog/i,
-  swing: /swing|hit|serve|attack|racket|racquet/i,
+  // Nel calcio-tennis il vecchio slot swing viene usato per il calcio.
+  swing: /kick|shot|volley|shoot|swing|hit|serve|attack/i,
 }
 
 interface PlayerView {
@@ -40,8 +93,8 @@ interface PlayerView {
   arm: THREE.Group | null
   fallback: THREE.Group | null
   mixer: THREE.AnimationMixer | null
-  actions: Partial<Record<'idle' | 'run' | 'swing', THREE.AnimationAction>>
-  current: 'idle' | 'run' | 'swing' | null
+  actions: Partial<Record<AnimationKey, THREE.AnimationAction>>
+  current: AnimationKey | null
   label: THREE.Sprite
 }
 
@@ -227,9 +280,19 @@ export class View {
     const v: PlayerView = { root, body, arm: fb.arm, fallback: fb.group, mixer: null, actions: {}, current: null, label }
     this.views.set(p.id, v)
 
-    loadModel(p.char.model).then((gltf) => {
-      if (!gltf || !this.views.has(p.id)) return
-      const model = cloneSkinned(gltf.scene)
+    // Il modello può essere GLB (personaggi esistenti) oppure FBX (Ugo/Mixamo).
+    // Le animazioni possono essere incorporate nel modello o caricate da FBX separati.
+    Promise.all([
+      loadCharacterAsset(p.char.model),
+      Promise.all(
+        Object.entries(p.char.animationUrls ?? {}).map(async ([key, url]) => ({
+          key: key as AnimationKey,
+          clips: await loadAnimationClips(url),
+        })),
+      ),
+    ]).then(([asset, externalAnimations]) => {
+      if (!asset || !this.views.has(p.id)) return
+      const model = cloneSkinned(asset.scene)
 
       model.traverse((o) => {
         if ((o as THREE.Mesh).isMesh) {
@@ -273,16 +336,40 @@ export class View {
       body.add(wrapper)
 
       v.mixer = new THREE.AnimationMixer(model)
+
+      // Prima cerchiamo clip eventualmente incorporate nel modello.
+      const clipsByKey: Partial<Record<AnimationKey, THREE.AnimationClip>> = {}
       for (const key of ['idle', 'run', 'swing'] as const) {
-        const clip = gltf.animations.find((c) => CLIP_MATCH[key].test(c.name))
+        const clip = asset.animations.find((c) => CLIP_MATCH[key].test(c.name))
+        if (clip) clipsByKey[key] = clip
+      }
+
+      // I clip esterni Mixamo hanno priorità sui clip incorporati.
+      // FBXLoader mantiene i nomi delle ossa Mixamo: il binding funziona se
+      // modello base e animazioni sono stati esportati dallo stesso rig.
+      for (const item of externalAnimations) {
+        const clip = item.clips[0]
         if (clip) {
-          const a = v.mixer.clipAction(clip)
-          if (key === 'swing') {
-            a.setLoop(THREE.LoopOnce, 1)
-            a.clampWhenFinished = true
-          }
-          v.actions[key] = a
+          const namedClip = clip.clone()
+          namedClip.name = item.key
+          clipsByKey[item.key] = namedClip
         }
+      }
+
+      for (const key of ['idle', 'run', 'swing'] as const) {
+        const clip = clipsByKey[key]
+        if (!clip) continue
+        const action = v.mixer.clipAction(clip)
+        if (key === 'swing') {
+          action.setLoop(THREE.LoopOnce, 1)
+          action.clampWhenFinished = true
+        }
+        v.actions[key] = action
+      }
+
+      if (!v.actions.idle && v.actions.run) {
+        // Se non è ancora stata scaricata Idle, Run è il fallback iniziale.
+        v.actions.idle = v.actions.run
       }
     })
   }

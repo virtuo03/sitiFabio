@@ -26,6 +26,7 @@ export function startHost(root: HTMLElement) {
     <div id="lobby" class="lobby">
       <div class="lobby-card">
         <h1 class="logo">Grand Slam<br />Party</h1>
+        <p class="eyebrow">⚽ CALCIO TENNIS</p>
         <div class="lobby-main">
           <div class="qr-block">
             <canvas id="qr"></canvas>
@@ -156,7 +157,7 @@ export function startHost(root: HTMLElement) {
   $('hint').textContent = 'Il primo giocatore può avviare dal telefono, oppure premi Invio / il pulsante sulla TV.'
   drawRoster()
 
-  navigator.wakeLock?.request('screen').catch(() => {})
+  navigator.wakeLock?.request('screen').catch(() => { })
 
   // ── Loop ─────────────────────────────────────────────────
   let last = performance.now()

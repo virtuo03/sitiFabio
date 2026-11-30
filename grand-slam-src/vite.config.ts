@@ -3,5 +3,9 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   base: './',
   server: { host: true },
-  build: { chunkSizeWarningLimit: 1600 },
+  build: {
+    outDir: '../mini-sites/grand-slam',
+    emptyOutDir: true,
+    chunkSizeWarningLimit: 1600,
+  },
 })

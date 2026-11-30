@@ -4,7 +4,9 @@ import type { StateMsg, Team } from '../net'
 export const COURT = { halfW: 4.1, halfL: 9, net: 0.95 }
 const G = 12
 const BALL_R = 0.12
-const REACH = 2.0
+const REACH = 2.0 // portata del colpo (metri)
+const REACH_HUMAN = 2.5 // i giocatori umani hanno un po' più di margine
+const BUFFER_S = 0.4 // quanto a lungo un colpo dato in anticipo resta "in attesa"
 const GAMES_TO_WIN = 3
 
 export interface GPlayer {
@@ -20,6 +22,7 @@ export interface GPlayer {
   inY: number
   swingT: number
   cooldown: number
+  queued: { aim: number; power: number; t: number } | null // colpo "in anticipo" che parte appena la palla è a portata
 }
 
 export interface Ball {
@@ -77,7 +80,7 @@ export class Game {
   }
 
   private makePlayer(id: string, name: string, char: CharacterDef, team: Team, bot: boolean): GPlayer {
-    return { id, name, char, team, bot, x: 0, z: 0, speed: 0, inX: 0, inY: 0, swingT: 0, cooldown: 0 }
+    return { id, name, char, team, bot, x: 0, z: 0, speed: 0, inX: 0, inY: 0, swingT: 0, cooldown: 0, queued: null }
   }
 
   teamPlayers(team: Team) {
@@ -114,12 +117,19 @@ export class Game {
       this.phase = 'rally'
       this.onChange?.()
     } else if (this.phase === 'rally') {
-      if (this.lastHit === p.team) return
-      const b = this.ball
-      const d = Math.hypot(b.x - p.x, b.z - p.z)
-      if (d > REACH || b.y > 2.8) return
-      this.hit(p, aim, power)
+      // Se la palla non è ancora a portata il colpo non si butta via: resta in attesa
+      // e parte da solo appena la palla arriva (compensa ritardo del sensore e anticipo).
+      if (!this.tryHit(p, aim, power)) p.queued = { aim, power, t: BUFFER_S }
     }
+  }
+
+  private tryHit(p: GPlayer, aim: number, power: number): boolean {
+    if (this.phase !== 'rally' || this.lastHit === p.team) return false
+    const b = this.ball
+    const d = Math.hypot(b.x - p.x, b.z - p.z)
+    if (d > (p.bot ? REACH : REACH_HUMAN) || b.y > 2.8) return false
+    this.hit(p, aim, power)
+    return true
   }
 
   private hit(p: GPlayer, aim: number, power: number) {
@@ -148,7 +158,6 @@ export class Game {
     this.timer = 0
     this.lastHit = null
     this.bounces = 0
-    this.layout()
     this.ball = { x: s.x, y: 1.3, z: s.z, vx: 0, vy: 0, vz: 0 }
     this.message = ''
     this.onChange?.()
@@ -185,6 +194,15 @@ export class Game {
     for (const p of this.players) {
       p.cooldown = Math.max(0, p.cooldown - dt)
       p.swingT = Math.max(0, p.swingT - dt)
+
+      if (p.queued) {
+        p.queued.t -= dt
+        if (this.phase !== 'rally' || p.queued.t <= 0) p.queued = null
+        else if (this.tryHit(p, p.queued.aim, p.queued.power)) {
+          p.queued = null
+          p.swingT = 0.35 // l'animazione parte nel momento in cui la palla viene colpita
+        }
+      }
 
       // Tutti i giocatori (umani e CPU) si muovono automaticamente verso la palla stile Wii Tennis;
       // gli umani restano responsabili dello swing al momento giusto.
@@ -274,13 +292,8 @@ export class Game {
     const baseZ = p.team === 'A' ? 7.6 : -7.6
 
     // Durante la battuta si resta fermi sulla riga di fondo
-    if (this.phase === 'serve') {
-      if (p.bot && p.id === this.serverId && this.timer > 1.4) {
-        this.swing(p.id, rand(-0.7, 0.7), rand(0.5, 0.8))
-      }
-      p.inX = 0
-      p.inY = 0
-      return
+    if (this.phase === 'serve' && p.bot && p.id === this.serverId && this.timer > 1.4) {
+      this.swing(p.id, rand(-0.7, 0.7), rand(0.5, 0.8))
     }
 
     let tx = baseX
@@ -307,7 +320,7 @@ export class Game {
 
       if (isChaser) {
         // Leggero scarto laterale per colpire di fianco come con una vera racchetta
-        const sideOffset = landX >= 0 ? 0.55 : -0.55
+        const sideOffset = p.x >= landX ? 0.55 : -0.55
         tx = clamp(landX + sideOffset, -COURT.halfW - 1.2, COURT.halfW + 1.2)
         tz = p.team === 'A' ? clamp(landZ + 0.4, 2.2, 10.2) : clamp(landZ - 0.4, -10.2, -2.2)
       }

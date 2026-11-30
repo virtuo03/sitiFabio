@@ -7,6 +7,8 @@ import { View } from './render'
 const MAX_PLAYERS = 4
 
 export function startHost(root: HTMLElement) {
+  // Su TV tutto (scritte, tabellone, lobby) cresce con lo schermo: ogni misura in rem si adatta
+  document.documentElement.style.fontSize = 'clamp(16px, 1.15vw, 30px)'
   const code = makeCode()
   const basePath = location.pathname.replace(/index\.html$/, '')
   const joinUrl = `${location.origin}${basePath}#/play/${code}`
@@ -17,7 +19,7 @@ export function startHost(root: HTMLElement) {
       <div class="board">
         <div class="brow a"><span class="tn" id="nA"></span><b id="gA">0</b><b id="pA">0</b></div>
         <div class="brow b"><span class="tn" id="nB"></span><b id="gB">0</b><b id="pB">0</b></div>
-        <div class="bleg"><i></i>games<i></i>punti</div>
+        <div class="bleg"><span></span><span>game</span><span>punti</span></div>
       </div>
       <div id="banner" class="banner hidden"></div>
     </div>
@@ -42,7 +44,7 @@ export function startHost(root: HTMLElement) {
 
   const $ = <T extends HTMLElement>(id: string) => root.querySelector<T>('#' + id)!
   const view = new View($('stage'))
-  QRCode.toCanvas($('qr') as HTMLCanvasElement, joinUrl, { width: 220, margin: 1, color: { dark: '#1b1440', light: '#f4f7ff' } })
+  QRCode.toCanvas($('qr') as HTMLCanvasElement, joinUrl, { width: Math.max(220, Math.round(innerHeight * 0.3)), margin: 1, color: { dark: '#1b1440', light: '#f4f7ff' } })
 
   let phase: 'lobby' | 'playing' = 'lobby'
   let roster: RosterPlayer[] = []

@@ -9,6 +9,7 @@ export function startController(root: HTMLElement, code: string) {
   let state: StateMsg | null = null
   let hostSeen = false
   let joined = false
+  let joinedAt = 0
 
   const channel = openRoom(code, id)
   const send = (event: string, payload: object) => channel.send({ type: 'broadcast', event, payload })
@@ -73,7 +74,8 @@ export function startController(root: HTMLElement, code: string) {
       })
       .subscribe(async (status) => {
         if (status === 'SUBSCRIBED') {
-          await channel.track({ id, name, character, joinedAt: Date.now() })
+          joinedAt = Date.now()
+          await channel.track({ id, name, character, joinedAt })
           joined = true
           setTimeout(() => {
             if (!hostSeen) err.textContent = `Non trovo la stanza ${code}. Controlla il codice sulla TV.`
@@ -81,6 +83,14 @@ export function startController(root: HTMLElement, code: string) {
         }
       })
   }
+
+  // Se il telefono va in standby o cambi app, la connessione può cadere: al ritorno ci si ri-annuncia
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && joined) {
+      channel.track({ id, name, character, joinedAt }).catch(() => {})
+      navigator.wakeLock?.request('screen').catch(() => {})
+    }
+  })
 
   // ── Schermata 2: lobby ───────────────────────────────────
   function route() {
@@ -153,8 +163,17 @@ export function startController(root: HTMLElement, code: string) {
     const motionBtn = root.querySelector<HTMLElement>('#motion')!
     const swingHint = root.querySelector<HTMLElement>('#swingHint')!
 
+    // ── Valori da regolare se i colpi partono troppo facilmente o troppo difficilmente ──
+    const SWING_START = 13.5 // accelerazione (m/s²) oltre cui inizia un colpo
+    const WINDOW_MS = 90 // si osserva il gesto per qualche istante per stimare forza e direzione
+    const COOLDOWN_MS = 550 // pausa minima tra due colpi
+    const POWER_RANGE = 20 // più è alto, più serve forza per il colpo massimo
+    const AIM_RANGE = 12 // più è alto, più serve un gesto laterale deciso per angolare il tiro
+
     let motionOn = false
+    let gotMotion = false
     let lastShot = 0
+    let win: { start: number; peak: number; sumX: number; n: number } | null = null
 
     const doSwing = (power: number, aim: number) => {
       lastShot = performance.now()
@@ -185,6 +204,7 @@ export function startController(root: HTMLElement, code: string) {
     // ── Swing Racchetta (movimento reale del polso stile Wii) ──
     const onMotion = (e: DeviceMotionEvent) => {
       if (!motionOn) return
+      gotMotion = true
       const a = e.acceleration
       let mag = 0
       let ax = 0
@@ -199,10 +219,18 @@ export function startController(root: HTMLElement, code: string) {
       }
 
       const now = performance.now()
-      if (mag > 13.5 && now - lastShot > 550) {
-        // Direzione del tiro: dritto verso sinistra o rovescio verso destra
-        const aim = Math.max(-1.1, Math.min(1.1, -ax / 18))
-        const power = Math.min(1, 0.5 + (mag - 13.5) / 22)
+      if (!win) {
+        if (mag > SWING_START && now - lastShot > COOLDOWN_MS) win = { start: now, peak: mag, sumX: ax, n: 1 }
+        return
+      }
+      win.peak = Math.max(win.peak, mag)
+      win.sumX += ax
+      win.n++
+      if (now - win.start >= WINDOW_MS) {
+        // Forza dal picco del gesto, direzione dalla media del movimento laterale
+        const aim = Math.max(-1.1, Math.min(1.1, -(win.sumX / win.n) / AIM_RANGE))
+        const power = Math.min(1, 0.45 + (win.peak - SWING_START) / POWER_RANGE)
+        win = null
         doSwing(power, aim)
       }
     }
@@ -218,6 +246,14 @@ export function startController(root: HTMLElement, code: string) {
       motionBtn.textContent = '🎾 Sensore: ON'
       motionBtn.classList.add('active')
       swingHint.textContent = 'Racchetta attiva! Muovi il polso per colpire la palla'
+      gotMotion = false
+      setTimeout(() => {
+        if (motionOn && !gotMotion) {
+          motionBtn.textContent = '🎾 Sensore: non disponibile'
+          motionBtn.classList.remove('active')
+          swingHint.textContent = 'Il telefono non invia i sensori (servono HTTPS). Intanto tocca o trascina per colpire.'
+        }
+      }, 2500)
     }
 
     motionBtn.addEventListener('click', async () => {

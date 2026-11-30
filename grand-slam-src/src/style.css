@@ -191,7 +191,7 @@ body::before {
 }
 
 .lobby-card {
-  width: min(940px, 100%);
+  width: min(62rem, 100%);
   padding: 2.4rem 2.8rem;
   border-radius: 32px;
   background: rgba(30, 24, 51, 0.72);
@@ -213,7 +213,7 @@ body::before {
 
 .lobby-main {
   display: grid;
-  grid-template-columns: 270px 1fr;
+  grid-template-columns: 17rem 1fr;
   gap: 2.8rem;
   align-items: center;
 }
@@ -368,7 +368,7 @@ body::before {
   padding: 0.8rem 1.3rem;
   display: grid;
   gap: 0.45rem;
-  min-width: 390px;
+  min-width: 24rem;
   backdrop-filter: blur(12px);
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
 }
@@ -433,7 +433,7 @@ body::before {
   transform: translate(-50%, -50%);
   font-family: var(--display);
   font-weight: 800;
-  font-size: clamp(2rem, 5vw, 4rem);
+  font-size: 3.4rem;
   color: var(--ball);
   text-shadow: 0 6px 0 #120F1C, 0 14px 34px rgba(0, 0, 0, 0.7);
   text-align: center;

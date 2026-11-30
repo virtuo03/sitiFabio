@@ -75,7 +75,7 @@ export class View {
     this.buildCourt()
 
     this.ball = new THREE.Mesh(
-      new THREE.SphereGeometry(0.16, 20, 16),
+      new THREE.SphereGeometry(0.2, 24, 18),
       new THREE.MeshStandardMaterial({ color: 0xe4f23a, emissive: 0x6b7300, roughness: 0.6 }),
     )
     this.ball.castShadow = true
@@ -291,19 +291,25 @@ function makeLabel(text: string, color: number) {
   cv.width = 320
   cv.height = 80
   const g = cv.getContext('2d')!
-  g.fillStyle = '#' + color.toString(16).padStart(6, '0')
-  g.beginPath()
-  g.roundRect(4, 8, 312, 64, 32)
-  g.fill()
-  g.fillStyle = '#fff'
-  g.font = '700 30px "Unbounded", "Arial Black", sans-serif'
-  g.textAlign = 'center'
-  g.textBaseline = 'middle'
-  g.fillText(text.slice(0, 12), 160, 42)
   const tex = new THREE.CanvasTexture(cv)
   tex.colorSpace = THREE.SRGBColorSpace
+  const draw = () => {
+    g.clearRect(0, 0, cv.width, cv.height)
+    g.fillStyle = '#' + color.toString(16).padStart(6, '0')
+    g.beginPath()
+    g.roundRect(4, 8, 312, 64, 32)
+    g.fill()
+    g.fillStyle = '#fff'
+    g.font = '700 30px "Unbounded", "Arial Black", sans-serif'
+    g.textAlign = 'center'
+    g.textBaseline = 'middle'
+    g.fillText(text.slice(0, 12), 160, 42)
+    tex.needsUpdate = true
+  }
+  draw()
+  document.fonts?.ready.then(draw) // il font web arriva dopo: ridisegna quando è pronto
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }))
-  s.scale.set(2, 0.5, 1)
+  s.scale.set(2.6, 0.65, 1)
   s.renderOrder = 10
   return s
 }

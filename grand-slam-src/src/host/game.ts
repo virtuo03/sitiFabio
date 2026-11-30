@@ -4,9 +4,9 @@ import type { StateMsg, Team } from '../net'
 export const COURT = { halfW: 4.1, halfL: 9, net: 0.95 }
 const G = 12
 const BALL_R = 0.12
-const REACH = 2.0 // portata del colpo (metri)
-const REACH_HUMAN = 2.5 // i giocatori umani hanno un po' più di margine
-const BUFFER_S = 0.4 // quanto a lungo un colpo dato in anticipo resta "in attesa"
+const REACH = 1.8 // portata CPU (metri)
+const REACH_HUMAN = 1.65 // portata umani: richiede più precisione
+const BUFFER_S = 0.14 // finestra anticipo ridotta (prima era 0.4s)
 const GAMES_TO_WIN = 3
 
 export interface GPlayer {
@@ -22,7 +22,7 @@ export interface GPlayer {
   inY: number
   swingT: number
   cooldown: number
-  queued: { aim: number; power: number; t: number } | null // colpo "in anticipo" che parte appena la palla è a portata
+  queued: { aim: number; power: number; t: number } | null // colpo in anticipo
 }
 
 export interface Ball {
@@ -56,6 +56,8 @@ export class Game {
   server: Team = 'A'
   serverId = ''
   message = ''
+  lastShotBy = ''
+  shotFeedback = ''
   winner: Team | null = null
   private lastHit: Team | null = null
   private bounces = 0
@@ -108,18 +110,20 @@ export class Game {
     const p = this.players.find((q) => q.id === id)
     if (!p || p.cooldown > 0) return
     p.swingT = 0.35
-    p.cooldown = 0.45
+    p.cooldown = 0.55 // penalità più lunga se tiri a vuoto
     this.onSwing?.(p)
 
     if (this.phase === 'serve') {
       if (p.id !== this.serverId) return
-      this.hit(p, aim, power)
+      this.hit(p, aim, power, true)
       this.phase = 'rally'
       this.onChange?.()
     } else if (this.phase === 'rally') {
-      // Se la palla non è ancora a portata il colpo non si butta via: resta in attesa
-      // e parte da solo appena la palla arriva (compensa ritardo del sensore e anticipo).
-      if (!this.tryHit(p, aim, power)) p.queued = { aim, power, t: BUFFER_S }
+      if (!this.tryHit(p, aim, power)) {
+        p.queued = { aim, power, t: BUFFER_S }
+      } else {
+        this.onChange?.()
+      }
     }
   }
 
@@ -127,20 +131,40 @@ export class Game {
     if (this.phase !== 'rally' || this.lastHit === p.team) return false
     const b = this.ball
     const d = Math.hypot(b.x - p.x, b.z - p.z)
-    if (d > (p.bot ? REACH : REACH_HUMAN) || b.y > 2.8) return false
-    this.hit(p, aim, power)
+    if (d > (p.bot ? REACH : REACH_HUMAN) || b.y > 2.5) return false
+    this.hit(p, aim, power, false)
     return true
   }
 
-  private hit(p: GPlayer, aim: number, power: number) {
+  private hit(p: GPlayer, aim: number, power: number, isServe: boolean) {
     const b = this.ball
     const dir = p.team === 'A' ? -1 : 1
-    const pw = clamp(power * p.char.power, 0.3, 1.15)
-    const err = (1 - p.char.precision) * (0.6 + pw * 1.6)
 
-    const tx = clamp(aim, -1.4, 1.4) * 3.6 + rand(-err, err) * 1.6
-    const tz = dir * (2.6 + Math.min(pw, 1) * 5.6) + rand(-err, err) * 1.3
-    const T = 1.25 - Math.min(pw, 1) * 0.32
+    const dist = Math.hypot(b.x - p.x, b.z - p.z)
+    const maxReach = p.bot ? REACH : REACH_HUMAN
+    // timingQuality: 1.0 allo sweet spot, scende fino a 0.35 se colpisci troppo presto o tardi
+    const timingQuality = isServe ? 0.92 : clamp(1.18 - (dist / maxReach) * 0.85, 0.35, 1)
+
+    this.lastShotBy = p.id
+    if (isServe) {
+      this.shotFeedback = 'Servizio!'
+    } else if (timingQuality >= 0.88) {
+      this.shotFeedback = 'PERFETTO! ⚡'
+    } else if (timingQuality >= 0.65) {
+      this.shotFeedback = 'Buon tiro!'
+    } else {
+      this.shotFeedback = 'Fuori tempo! ⚠️'
+    }
+
+    const pw = clamp(power * p.char.power * timingQuality, 0.25, 1.15)
+    // Timing impreciso = tiro meno controllato e rischio fuori/rete più alto
+    const timingPenalty = (1 - timingQuality) * 1.45
+    const err = (1 - p.char.precision) * (0.6 + pw * 1.6) + timingPenalty
+
+    const tx = clamp(aim, -1.4, 1.4) * 3.6 + rand(-err, err) * 1.85
+    const tz = dir * (2.6 + Math.min(pw, 1) * 5.8) + rand(-err, err) * 1.55
+    // Scambi più rapidi
+    const T = 1.08 - Math.min(pw, 1) * 0.30
     const y0 = Math.max(b.y, 0.35)
 
     b.vy = (G * T * T * 0.5 - y0) / T
@@ -158,6 +182,8 @@ export class Game {
     this.timer = 0
     this.lastHit = null
     this.bounces = 0
+    this.lastShotBy = ''
+    this.shotFeedback = ''
     this.ball = { x: s.x, y: 1.3, z: s.z, vx: 0, vy: 0, vz: 0 }
     this.message = ''
     this.onChange?.()
@@ -197,21 +223,21 @@ export class Game {
 
       if (p.queued) {
         p.queued.t -= dt
-        if (this.phase !== 'rally' || p.queued.t <= 0) p.queued = null
-        else if (this.tryHit(p, p.queued.aim, p.queued.power)) {
+        if (this.phase !== 'rally' || p.queued.t <= 0) {
           p.queued = null
-          p.swingT = 0.35 // l'animazione parte nel momento in cui la palla viene colpita
+        } else if (this.tryHit(p, p.queued.aim, p.queued.power)) {
+          p.queued = null
+          p.swingT = 0.35
+          this.onChange?.()
         }
       }
 
-      // Tutti i giocatori (umani e CPU) si muovono automaticamente verso la palla stile Wii Tennis;
-      // gli umani restano responsabili dello swing al momento giusto.
       this.autoMove(p)
 
       const len = Math.hypot(p.inX, p.inY)
       const k = len > 1 ? 1 / len : 1
-      // La velocità di corsa dipende dalle statistiche del personaggio (se la palla è troppo angolata non ci arriva)
-      const moveFactor = p.bot ? 0.82 : 0.9
+      // Corsa leggermente meno "telecomandata": i tiri angolati diventano veri vincenti
+      const moveFactor = p.bot ? 0.78 : 0.8
       const vx = p.inX * k * p.char.speed * moveFactor
       const vz = -p.inY * k * p.char.speed * moveFactor
       p.x = clamp(p.x + vx * dt, -COURT.halfW - 1.6, COURT.halfW + 1.6)
@@ -235,7 +261,6 @@ export class Game {
     }
   }
 
-  /** Quando la partita è finita, la TV chiama questo per sapere se tornare alla lobby. */
   get finished() {
     return this.phase === 'ended' && this.timer <= 0
   }
@@ -281,26 +306,22 @@ export class Game {
     }
   }
 
-  // ── Corsa automatica verso la palla (stile Wii Tennis) ───
   private autoMove(p: GPlayer) {
     const b = this.ball
     const mates = this.teamPlayers(p.team)
     const idx = mates.findIndex((m) => m.id === p.id)
 
-    // Posizione base di riposo (al centro in singolo, divisi sinistra/destra in doppio)
     const baseX = mates.length === 1 ? 0 : idx === 0 ? -1.9 : 1.9
     const baseZ = p.team === 'A' ? 7.6 : -7.6
 
-    // Durante la battuta si resta fermi sulla riga di fondo
-    if (this.phase === 'serve' && p.bot && p.id === this.serverId && this.timer > 1.4) {
-      this.swing(p.id, rand(-0.7, 0.7), rand(0.5, 0.8))
+    if (this.phase === 'serve' && p.bot && p.id === this.serverId && this.timer > 1.2) {
+      this.swing(p.id, rand(-0.75, 0.75), rand(0.6, 0.9))
     }
 
     let tx = baseX
     let tz = baseZ
 
     if (this.phase === 'rally' && this.lastHit !== p.team) {
-      // Calcola dove atterrerà o passerà la palla
       let landX = b.x
       let landZ = b.z
       if (this.bounces === 0) {
@@ -309,7 +330,6 @@ export class Game {
         landZ = b.z + b.vz * t
       }
 
-      // In doppio (2v2), solo il compagno più vicino alla palla corre a prenderla
       let isChaser = true
       if (mates.length > 1) {
         const myDist = Math.hypot(landX - p.x, landZ - p.z)
@@ -319,31 +339,28 @@ export class Game {
       }
 
       if (isChaser) {
-        // Leggero scarto laterale per colpire di fianco come con una vera racchetta
         const sideOffset = p.x >= landX ? 0.55 : -0.55
         tx = clamp(landX + sideOffset, -COURT.halfW - 1.2, COURT.halfW + 1.2)
         tz = p.team === 'A' ? clamp(landZ + 0.4, 2.2, 10.2) : clamp(landZ - 0.4, -10.2, -2.2)
       }
 
-      // Solo la CPU colpisce da sola; il giocatore umano usa il telefono come racchetta
       if (p.bot) {
-        const mistake = Math.random() < 0.14
-        const botAim = () => (mistake ? (Math.random() < 0.5 ? -1.4 : 1.4) : rand(-0.85, 0.85))
+        const mistake = Math.random() < 0.06
+        const botAim = () => (mistake ? (Math.random() < 0.5 ? -1.4 : 1.4) : rand(-0.9, 0.9))
         const d = Math.hypot(b.x - p.x, b.z - p.z)
-        if (d < 1.5 && b.y < 2.3 && p.cooldown <= 0 && this.bounces >= 1) {
-          this.swing(p.id, botAim(), rand(0.5, 0.9))
+        const canVolley = Math.abs(p.z) < 4.5 && b.y < 1.9
+        if (d < 1.35 && b.y < 2.2 && p.cooldown <= 0 && (this.bounces >= 1 || canVolley)) {
+          this.swing(p.id, botAim(), rand(0.6, 0.95))
         }
       }
     }
 
     const dx = tx - p.x
     const dz = tz - p.z
-    // Zona morta di 12 cm per evitare micro-oscillazioni quando sei già sul punto giusto
     p.inX = Math.abs(dx) < 0.12 ? 0 : clamp(dx * 2.5, -1, 1)
     p.inY = Math.abs(dz) < 0.12 ? 0 : clamp(-dz * 2.5, -1, 1)
   }
 
-  // ── Viste per rete e HUD ─────────────────────────────────
   scoreText(): [string, string] {
     const a = this.points.A
     const b = this.points.B
@@ -363,6 +380,8 @@ export class Game {
       server: this.server,
       serverId: this.serverId,
       message: this.message,
+      lastShotBy: this.lastShotBy,
+      shotFeedback: this.shotFeedback,
     }
   }
 }

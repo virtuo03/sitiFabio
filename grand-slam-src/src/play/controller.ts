@@ -84,11 +84,10 @@ export function startController(root: HTMLElement, code: string) {
       })
   }
 
-  // Se il telefono va in standby o cambi app, la connessione può cadere: al ritorno ci si ri-annuncia
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && joined) {
-      channel.track({ id, name, character, joinedAt }).catch(() => {})
-      navigator.wakeLock?.request('screen').catch(() => {})
+      channel.track({ id, name, character, joinedAt }).catch(() => { })
+      navigator.wakeLock?.request('screen').catch(() => { })
     }
   })
 
@@ -152,10 +151,17 @@ export function startController(root: HTMLElement, code: string) {
     const msg = root.querySelector<HTMLElement>('#pmsg')
     if (sc) sc.textContent = `Game ${state.games[0]}–${state.games[1]} · ${state.pts[0]}–${state.pts[1]}`
     if (msg) {
-      if (state.phase === 'serve' && state.serverId === id) msg.textContent = 'Tocca a te: fai SWING per servire!'
-      else if (state.phase === 'serve') msg.textContent = 'Attendi il servizio…'
-      else if (state.message) msg.textContent = state.message
-      else msg.textContent = 'Il tuo personaggio corre verso la palla: preparati al tiro!'
+      if (state.phase === 'serve' && state.serverId === id) {
+        msg.textContent = 'Tocca a te: fai SWING per servire!'
+      } else if (state.phase === 'serve') {
+        msg.textContent = 'Attendi il servizio…'
+      } else if (state.message) {
+        msg.textContent = state.message
+      } else if (state.lastShotBy === id && state.shotFeedback) {
+        msg.textContent = state.shotFeedback
+      } else {
+        msg.textContent = 'Aspetta la palla nello sweet spot e fai SWING!'
+      }
     }
   }
 
@@ -166,12 +172,11 @@ export function startController(root: HTMLElement, code: string) {
     const meter = root.querySelector<HTMLElement>('#meter')!
     let lastMeter = 0
 
-    // ── Valori da regolare se i colpi partono troppo facilmente o troppo difficilmente ──
-    const SWING_START = 10 // accelerazione (m/s²) oltre cui inizia un colpo
-    const WINDOW_MS = 90 // si osserva il gesto per qualche istante per stimare forza e direzione
-    const COOLDOWN_MS = 550 // pausa minima tra due colpi
-    const POWER_RANGE = 20 // più è alto, più serve forza per il colpo massimo
-    const AIM_RANGE = 12 // più è alto, più serve un gesto laterale deciso per angolare il tiro
+    const SWING_START = 10
+    const WINDOW_MS = 90
+    const COOLDOWN_MS = 550
+    const POWER_RANGE = 20
+    const AIM_RANGE = 12
 
     let motionOn = false
     let gotMotion = false
@@ -186,7 +191,6 @@ export function startController(root: HTMLElement, code: string) {
       setTimeout(() => swing.classList.remove('hit'), 180)
     }
 
-    // ── Swing Touch (tocca o trascina nella direzione del tiro) ──
     let down: { t: number; x: number; y: number } | null = null
     swing.addEventListener('pointerdown', (e) => {
       swing.setPointerCapture(e.pointerId)
@@ -204,7 +208,6 @@ export function startController(root: HTMLElement, code: string) {
       doSwing(Math.min(1, 0.45 + speed * 0.6), Math.max(-1.1, Math.min(1.1, dx / 130)))
     })
 
-    // ── Swing Racchetta (movimento reale del polso stile Wii) ──
     const onMotion = (e: DeviceMotionEvent) => {
       if (!motionOn) return
       gotMotion = true
@@ -235,7 +238,6 @@ export function startController(root: HTMLElement, code: string) {
       win.sumX += ax
       win.n++
       if (now - win.start >= WINDOW_MS) {
-        // Forza dal picco del gesto, direzione dalla media del movimento laterale
         const aim = Math.max(-1.1, Math.min(1.1, -(win.sumX / win.n) / AIM_RANGE))
         const power = Math.min(1, 0.45 + (win.peak - SWING_START) / POWER_RANGE)
         win = null
@@ -276,7 +278,6 @@ export function startController(root: HTMLElement, code: string) {
       await enableMotion()
     })
 
-    // Su Android/Desktop attiva il sensore automaticamente senza bisogno di tap extra
     const DME = DeviceMotionEvent as unknown as { requestPermission?: () => Promise<string> }
     if (!DME.requestPermission) {
       enableMotion()

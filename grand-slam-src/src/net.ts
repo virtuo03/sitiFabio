@@ -35,6 +35,8 @@ export interface StateMsg {
   server: Team
   serverId: string
   message: string
+  lastShotBy?: string
+  shotFeedback?: string
 }
 
 export function openRoom(code: string, presenceKey: string) {

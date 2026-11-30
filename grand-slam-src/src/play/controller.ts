@@ -86,8 +86,8 @@ export function startController(root: HTMLElement, code: string) {
 
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && joined) {
-      channel.track({ id, name, character, joinedAt }).catch(() => { })
-      navigator.wakeLock?.request('screen').catch(() => { })
+      channel.track({ id, name, character, joinedAt }).catch(() => {})
+      navigator.wakeLock?.request('screen').catch(() => {})
     }
   })
 
@@ -118,10 +118,11 @@ export function startController(root: HTMLElement, code: string) {
         </div>
         <ul class="roster-list">${rows}</ul>
         ${full ? '<p class="small err">La stanza è piena: guardi la partita.</p>' : ''}
-        ${me?.leader
-        ? '<button id="start" class="btn full">Avvia partita</button><p class="small">Sei il primo: avvia quando siete tutti.</p>'
-        : '<p class="small">Aspetta che il primo giocatore avvii la partita.</p>'
-      }
+        ${
+          me?.leader
+            ? '<button id="start" class="btn full">Avvia partita</button><p class="small">Sei il primo: avvia quando siete tutti.</p>'
+            : '<p class="small">Aspetta che il primo giocatore avvii la partita.</p>'
+        }
       </div>`
     root.querySelector('#start')?.addEventListener('click', () => send('start', { id }))
   }
@@ -136,13 +137,16 @@ export function startController(root: HTMLElement, code: string) {
         <div class="pad-top">
           <span class="who">${esc(name)} · ${team === 'A' ? 'Blu' : 'Rosso'}</span>
           <span class="score" id="pscore">0 – 0</span>
-          <button id="motion" class="chip">📱 Sensore: OFF</button>
+          <div style="display:flex;gap:0.4rem;align-items:center">
+            <button id="cal" class="chip" title="Azzera asse X o doppio tocco per invertire SX/DX">🎯 Calibra</button>
+            <button id="motion" class="chip">📱 Sensore: OFF</button>
+          </div>
         </div>
         <div class="pad-msg" id="pmsg"></div>
         <div class="zone swing" id="swing">
           <b>CALCIA</b>
           <span class="meter" id="meter"></span>
-          <span class="hint" id="swingHint">Fai un gesto rapido con il telefono per colpire,<br />oppure tocca / trascina qui</span>
+          <span class="hint" id="swingHint">Tieni il telefono fermo e premi Calibra, poi fai un gesto rapido per calciare</span>
         </div>
       </div>`
     padCleanup = setupPad()
@@ -172,6 +176,7 @@ export function startController(root: HTMLElement, code: string) {
   function setupPad() {
     const swing = root.querySelector<HTMLElement>('#swing')!
     const motionBtn = root.querySelector<HTMLElement>('#motion')!
+    const calBtn = root.querySelector<HTMLElement>('#cal')!
     const swingHint = root.querySelector<HTMLElement>('#swingHint')!
     const meter = root.querySelector<HTMLElement>('#meter')!
     let lastMeter = 0
@@ -185,6 +190,9 @@ export function startController(root: HTMLElement, code: string) {
     let motionOn = false
     let gotMotion = false
     let lastShot = 0
+    let lastRawX = 0
+    let calX = 0
+    let invertX = localStorage.getItem('gs-inv-x') === '1'
     let win: { start: number; peak: number; peakX: number; lockedDir: boolean } | null = null
 
     const doSwing = (power: number, aim: number) => {
@@ -223,12 +231,14 @@ export function startController(root: HTMLElement, code: string) {
       let ax = 0
 
       if (a && a.x !== null) {
-        ax = a.x ?? 0
+        lastRawX = a.x ?? 0
+        ax = lastRawX - calX
         mag = Math.hypot(ax, a.y ?? 0, a.z ?? 0)
       } else if (e.accelerationIncludingGravity) {
         const g = e.accelerationIncludingGravity
-        ax = g.x ?? 0
-        mag = Math.abs(Math.hypot(ax, g.y ?? 0, g.z ?? 0) - 9.8)
+        lastRawX = g.x ?? 0
+        ax = lastRawX - calX
+        mag = Math.abs(Math.hypot(lastRawX, g.y ?? 0, g.z ?? 0) - 9.8)
       }
 
       const now = performance.now()
@@ -252,10 +262,8 @@ export function startController(root: HTMLElement, code: string) {
       }
 
       if (now - win.start >= WINDOW_MS) {
-        // Dritto (da destra verso sinistra) -> ax > 0 -> aim < 0 (tira a sinistra)
-        // Rovescio (da sinistra verso destra) -> ax < 0 -> aim > 0 (tira a destra)
-        // Se sul tuo telefono il verso risulta invertito, rimuovi il "-" davanti a (win.peakX / AIM_RANGE)
-        const rawAim = -(win.peakX / AIM_RANGE)
+        const sign = invertX ? 1 : -1
+        const rawAim = sign * (win.peakX / AIM_RANGE)
         const aim = Math.max(-1.25, Math.min(1.25, rawAim))
         const power = Math.min(1, 0.45 + (win.peak - SWING_START) / POWER_RANGE)
 
@@ -267,6 +275,23 @@ export function startController(root: HTMLElement, code: string) {
       }
     }
 
+    let calTap = 0
+    calBtn.addEventListener('click', () => {
+      const now = performance.now()
+      calX = lastRawX
+      if (now - calTap < 600) {
+        invertX = !invertX
+        localStorage.setItem('gs-inv-x', invertX ? '1' : '0')
+        swingHint.textContent = `Calibrato! Direzione X: ${invertX ? 'Invertita' : 'Normale'}`
+      } else {
+        swingHint.textContent = `Centro calibrato (offset ${calX.toFixed(1)}) — doppio tocco per invertire SX/DX`
+      }
+      calBtn.classList.add('active')
+      setTimeout(() => calBtn.classList.remove('active'), 350)
+      calTap = now
+      navigator.vibrate?.(25)
+    })
+
     const enableMotion = async () => {
       const DME = DeviceMotionEvent as unknown as { requestPermission?: () => Promise<string> }
       if (DME.requestPermission) {
@@ -277,7 +302,7 @@ export function startController(root: HTMLElement, code: string) {
       motionOn = true
       motionBtn.textContent = '📱 Sensore: ON'
       motionBtn.classList.add('active')
-      swingHint.textContent = 'Sensore attivo! Fai un gesto rapido per colpire'
+      swingHint.textContent = 'Sensore attivo! Premi Calibra da fermo, poi fai un gesto rapido per colpire'
       gotMotion = false
       setTimeout(() => {
         if (motionOn && !gotMotion) {
@@ -305,7 +330,7 @@ export function startController(root: HTMLElement, code: string) {
       enableMotion()
     }
 
-    navigator.wakeLock?.request('screen').catch(() => { })
+    navigator.wakeLock?.request('screen').catch(() => {})
 
     return () => {
       removeEventListener('devicemotion', onMotion)

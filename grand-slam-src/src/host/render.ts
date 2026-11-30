@@ -345,8 +345,6 @@ export class View {
       }
 
       // I clip esterni Mixamo hanno priorità sui clip incorporati.
-      // FBXLoader mantiene i nomi delle ossa Mixamo: il binding funziona se
-      // modello base e animazioni sono stati esportati dallo stesso rig.
       for (const item of externalAnimations) {
         const clip = item.clips[0]
         if (clip) {
@@ -368,7 +366,6 @@ export class View {
       }
 
       if (!v.actions.idle && v.actions.run) {
-        // Se non è ancora stata scaricata Idle, Run è il fallback iniziale.
         v.actions.idle = v.actions.run
       }
     })
@@ -402,16 +399,23 @@ export class View {
   private updatePlayer(v: PlayerView, p: GPlayer) {
     v.root.position.set(p.x, 0, p.z)
     v.body.rotation.y = p.team === 'A' ? Math.PI : 0
-    const moving = p.speed > 0.6
+
+    // Isteresi sull'animazione: entra in corsa sopra 1.1 m/s, esce sotto 0.45 m/s
+    const isRunning = v.current === 'run'
+    const moving = isRunning ? p.speed > 0.45 : p.speed > 1.1
     const want: 'idle' | 'run' | 'swing' = p.swingT > 0 && v.actions.swing ? 'swing' : moving ? 'run' : 'idle'
 
     if (v.mixer) {
+      if (want === 'run' && v.actions.run) {
+        v.actions.run.timeScale = Math.max(0.65, Math.min(1.25, p.speed / (p.char.speed * 0.75)))
+      }
+
       if (want !== v.current) {
         const next = v.actions[want] ?? v.actions.idle
         const prev = v.current ? v.actions[v.current] : undefined
         if (next && next !== prev) {
-          next.reset().fadeIn(0.12).play()
-          prev?.fadeOut(0.12)
+          next.reset().fadeIn(0.22).play()
+          prev?.fadeOut(0.22)
         }
         v.current = want
       }

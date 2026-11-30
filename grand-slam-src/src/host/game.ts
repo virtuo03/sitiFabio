@@ -17,9 +17,12 @@ export interface GPlayer {
   bot: boolean
   x: number
   z: number
+  vx: number
+  vz: number
   speed: number // velocità istantanea (per le animazioni)
   inX: number
   inY: number
+  arrived: boolean
   swingT: number
   swingSide: number // 1 = dritto, -1 = rovescio
   cooldown: number
@@ -91,9 +94,12 @@ export class Game {
       bot,
       x: 0,
       z: 0,
+      vx: 0,
+      vz: 0,
       speed: 0,
       inX: 0,
       inY: 0,
+      arrived: false,
       swingT: 0,
       swingSide: 1,
       cooldown: 0,
@@ -111,6 +117,10 @@ export class Game {
       list.forEach((p, i) => {
         p.x = list.length === 1 ? 0 : i === 0 ? -2 : 2
         p.z = team === 'A' ? 7.6 : -7.6
+        p.vx = 0
+        p.vz = 0
+        p.speed = 0
+        p.arrived = true
       })
     }
   }
@@ -254,12 +264,18 @@ export class Game {
       const len = Math.hypot(p.inX, p.inY)
       const k = len > 1 ? 1 / len : 1
       const moveFactor = p.bot ? 0.78 : 0.8
-      const vx = p.inX * k * p.char.speed * moveFactor
-      const vz = -p.inY * k * p.char.speed * moveFactor
-      p.x = clamp(p.x + vx * dt, -COURT.halfW - 1.6, COURT.halfW + 1.6)
-      const z = p.z + vz * dt
+      const targetVx = p.inX * k * p.char.speed * moveFactor
+      const targetVz = -p.inY * k * p.char.speed * moveFactor
+
+      // Smorzamento morbido: accelera e frena senza scatti istantanei
+      const smooth = 1 - Math.exp(-14 * dt)
+      p.vx += (targetVx - p.vx) * smooth
+      p.vz += (targetVz - p.vz) * smooth
+
+      p.x = clamp(p.x + p.vx * dt, -COURT.halfW - 1.6, COURT.halfW + 1.6)
+      const z = p.z + p.vz * dt
       p.z = p.team === 'A' ? clamp(z, 1.3, 10.8) : clamp(z, -10.8, -1.3)
-      p.speed = Math.hypot(vx, vz)
+      p.speed = Math.hypot(p.vx, p.vz)
     }
 
     if (this.phase === 'serve') {
@@ -373,25 +389,22 @@ export class Game {
 
     const dx = tx - p.x
     const dz = tz - p.z
-
-    // Zona morta più ampia: quando il personaggio è arrivato,
-    // ignora le piccole variazioni della previsione di rimbalzo.
-    // La portata di ricezione è 1.8 m, quindi può fermarsi con margine.
     const distance = Math.hypot(dx, dz)
-    const ARRIVAL_DEAD_ZONE = 0.48
 
-    if (distance < ARRIVAL_DEAD_ZONE) {
+    // Isteresi: si ferma sotto 0.45m, riparte solo se il bersaglio si sposta oltre 0.85m
+    if (p.arrived) {
+      if (distance > 0.85) p.arrived = false
+    } else if (distance < 0.45) {
+      p.arrived = true
+    }
+
+    if (p.arrived) {
       p.inX = 0
       p.inY = 0
     } else {
-      // Avvicinamento progressivo: evita correzioni nervose nell'ultimo tratto.
-      const approach = clamp((distance - ARRIVAL_DEAD_ZONE) / 0.9, 0.35, 1)
-      p.inX = clamp(dx * 1.8 * approach, -1, 1)
-      p.inY = clamp(-dz * 1.8 * approach, -1, 1)
-
-      // Elimina input residui troppo piccoli che causano passettini.
-      if (Math.abs(p.inX) < 0.12) p.inX = 0
-      if (Math.abs(p.inY) < 0.12) p.inY = 0
+      const approach = clamp((distance - 0.35) / 1.1, 0.25, 1)
+      p.inX = clamp((dx / Math.max(distance, 0.001)) * approach, -1, 1)
+      p.inY = clamp((-dz / Math.max(distance, 0.001)) * approach, -1, 1)
     }
   }
 

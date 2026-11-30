@@ -156,34 +156,11 @@ export class View {
   constructor(private host: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true })
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
-    this.renderer.shadowMap.enabled = true
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping
-    this.renderer.toneMappingExposure = 0.5
     host.appendChild(this.renderer.domElement)
 
     // Sfondo carta grezza coordinato al CSS (#EFECE6)
     this.scene.background = new THREE.Color(0xefece6)
-    this.scene.fog = new THREE.Fog(0xefece6, 52, 105)
-
-    // 1. Luce ambientale contenuta per dare contrasto alle ombre e saturare i colori
-    const hemi = new THREE.HemisphereLight(0xeef6ff, 0x7c7468, 0.35)
-    this.scene.add(hemi)
-
-    // 2. Luce principale calda angolata (stile sole pomeridiano + fari stadio)
-    const sun = new THREE.DirectionalLight(0xfff5e0, 1.25)
-    sun.position.set(-11, 21, 13)
-    sun.castShadow = true
-    sun.shadow.mapSize.set(2048, 2048)
-    sun.shadow.bias = -0.0004
-    sun.shadow.normalBias = 0.025
-    Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 2, far: 60 })
-    this.scene.add(sun)
-
-    // 3. Rim light fredda dal fondo per staccare personaggi e rete dallo sfondo
-    const rim = new THREE.DirectionalLight(0x9be7ff, 0.4)
-    rim.position.set(10, 12, -18)
-    this.scene.add(rim)
+    this.scene.fog = new THREE.Fog(0xefece6, 55, 110)
 
     this.buildCourt()
 
@@ -305,22 +282,40 @@ export class View {
 
   private buildCourt() {
     const flat = (c: number) => new THREE.MeshBasicMaterial({ color: c })
-    const lit = (c: number, roughness = 0.85) => new THREE.MeshStandardMaterial({ color: c, roughness })
 
-    const plane = (w: number, l: number, mat: THREE.Material, y: number, x = 0, z = 0, shadow = false) => {
+    const plane = (w: number, l: number, mat: THREE.Material, y: number, x = 0, z = 0) => {
       const m = new THREE.Mesh(new THREE.PlaneGeometry(w, l), mat)
       m.rotation.x = -Math.PI / 2
       m.position.set(x, y, z)
-      m.receiveShadow = shadow
       this.scene.add(m)
       return m
     }
 
-    const inkBox = (w: number, h: number, d: number, color: number, x: number, y: number, z: number, border = 0.065) => {
+    const darken = (c: number, factor: number) => new THREE.Color(c).multiplyScalar(factor).getHex()
+
+    const inkBox = (
+      w: number,
+      h: number,
+      d: number,
+      color: number,
+      x: number,
+      y: number,
+      z: number,
+      border = 0.045,
+      shadedFaces = false,
+    ) => {
       const g = new THREE.Group()
-      const fill = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), lit(color))
-      fill.castShadow = true
-      fill.receiveShadow = true
+      const mat = shadedFaces
+        ? [
+            flat(darken(color, 0.76)), // +X
+            flat(darken(color, 0.76)), // -X
+            flat(color), // +Y (top tread)
+            flat(darken(color, 0.65)), // -Y
+            flat(darken(color, 0.7)), // +Z
+            flat(darken(color, 0.7)), // -Z
+          ]
+        : flat(color)
+      const fill = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat)
       const out = new THREE.Mesh(
         new THREE.BoxGeometry(w + border, h + border, d + border),
         new THREE.MeshBasicMaterial({ color: 0x111111, side: THREE.BackSide }),
@@ -341,10 +336,10 @@ export class View {
     plane(totalW + 0.24, totalL + 0.24, flat(0x111111), -0.01, 0, 0)
 
     // 3. Area esterna (out) color bianco / crema chiaro
-    plane(totalW, totalL, lit(0xf4f1ea, 0.9), 0, 0, 0, true)
+    plane(totalW, totalL, flat(0xf7f5f0), 0, 0, 0)
 
     // 4. Superficie campo verde lime pop (#B8F246)
-    plane(COURT.halfW * 2, COURT.halfL * 2, lit(0x9ee02b, 0.88), 0.005, 0, 0, true)
+    plane(COURT.halfW * 2, COURT.halfL * 2, flat(0xb8f246), 0.005, 0, 0)
 
     // 5. Righe del campo nere piene (stile disegno a inchiostro)
     const inkLine = (w: number, l: number, x: number, z: number) => plane(w, l, flat(0x111111), 0.012, x, z)
@@ -430,16 +425,27 @@ export class View {
     const stepH = 0.65
     const stepD = 0.95
     const tierColors = [0xf2c92e, 0x4bc5e8, 0xe85846]
+    const leftTiers = [0x6ee2ff, 0x38b6e0, 0x6ee2ff]
+    const rightTiers = [0xff6b57, 0xd94432, 0xff6b57]
     this.crowdData = []
+
+    const stepEdge = (w: number, d: number, x: number, y: number, z: number) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.045, d), flat(0x111111))
+      m.position.set(x, y, z)
+      this.scene.add(m)
+    }
 
     for (let i = 0; i < tiers; i++) {
       const y = wallH + i * stepH + stepH / 2
+      const topY = wallH + (i + 1) * stepH
       const offset = i * stepD + stepD / 2
 
       // Gradinata di fondo
       const backZ = -halfArenaL - offset
       const backW = halfArenaW * 2 + (i + 1) * stepD * 2
-      inkBox(backW, stepH, stepD, tierColors[i % tierColors.length], 0, y, backZ, 0.07)
+      inkBox(backW, stepH, stepD, tierColors[i % tierColors.length], 0, y, backZ, 0.035, true)
+      stepEdge(backW, 0.045, 0, topY, backZ + stepD / 2)
+      stepEdge(backW, 0.045, 0, topY, backZ - stepD / 2)
 
       for (let sx = -backW / 2 + 0.85; sx <= backW / 2 - 0.85; sx += 0.95) {
         if (Math.random() > 0.14) {
@@ -456,7 +462,10 @@ export class View {
       for (const side of [-1, 1]) {
         const sideX = side * (halfArenaW + offset)
         const sideL = halfArenaL * 2
-        inkBox(stepD, stepH, sideL, side === -1 ? 0x4bc5e8 : 0xe85846, sideX, y, 0, 0.07)
+        const sideColor = side === -1 ? leftTiers[i % leftTiers.length] : rightTiers[i % rightTiers.length]
+        inkBox(stepD, stepH, sideL, sideColor, sideX, y, 0, 0.035, true)
+        stepEdge(0.045, sideL, sideX - side * (stepD / 2), topY, 0)
+        stepEdge(0.045, sideL, sideX + side * (stepD / 2), topY, 0)
 
         for (let sz = -halfArenaL + 0.9; sz <= halfArenaL - 0.9; sz += 1.05) {
           if (Math.random() > 0.16) {
@@ -477,8 +486,8 @@ export class View {
     const headGeo = new THREE.SphereGeometry(0.16, 10, 10)
     const outGeo = new THREE.CapsuleGeometry(0.215, 0.31, 4, 8)
 
-    this.crowdBodyMesh = new THREE.InstancedMesh(bodyGeo, lit(0xffffff, 0.75), count)
-    this.crowdHeadMesh = new THREE.InstancedMesh(headGeo, lit(0xf7cfa4, 0.75), count)
+    this.crowdBodyMesh = new THREE.InstancedMesh(bodyGeo, flat(0xffffff), count)
+    this.crowdHeadMesh = new THREE.InstancedMesh(headGeo, flat(0xf7cfa4), count)
     this.crowdOutlineMesh = new THREE.InstancedMesh(
       outGeo,
       new THREE.MeshBasicMaterial({ color: 0x111111, side: THREE.BackSide }),
@@ -542,8 +551,8 @@ export class View {
     const lightCorners = [
       [-halfArenaW - 2.9, -halfArenaL - 2.9],
       [halfArenaW + 2.9, -halfArenaL - 2.9],
-      [-halfArenaW - 2.9, halfArenaL + 0.4],
-      [halfArenaW + 2.9, halfArenaL + 0.4],
+      [-halfArenaW - 3.6, halfArenaL - 3.5],
+      [halfArenaW + 3.6, halfArenaL - 3.5],
     ]
     for (const [lx, lz] of lightCorners) {
       inkBox(0.28, 7.6, 0.28, 0x262626, lx, 3.8, lz)
@@ -682,19 +691,27 @@ export class View {
       model.traverse((o) => {
         if ((o as THREE.Mesh).isMesh) {
           const mesh = o as THREE.Mesh
-          mesh.castShadow = true
-          mesh.receiveShadow = true
           mesh.frustumCulled = false
 
-          const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
-          for (const m of mats) {
-            if (!m) continue
-            m.side = THREE.DoubleSide
-            if (m.transparent && m.opacity === 0) {
-              m.transparent = false
-              m.opacity = 1
-            }
+          const toUnlit = (m: THREE.Material | null) => {
+            if (!m) return m
+            const mat = m as THREE.MeshStandardMaterial
+            const transparent = mat.transparent && mat.opacity === 0 ? false : mat.transparent
+            const opacity = mat.transparent && mat.opacity === 0 ? 1 : mat.opacity
+            return new THREE.MeshBasicMaterial({
+              color: mat.color ? mat.color.clone() : new THREE.Color(0xffffff),
+              map: mat.map ?? null,
+              vertexColors: mat.vertexColors,
+              transparent,
+              opacity,
+              alphaTest: mat.alphaTest,
+              side: THREE.DoubleSide,
+            })
           }
+
+          mesh.material = Array.isArray(mesh.material)
+            ? (mesh.material.map(toUnlit) as THREE.Material[])
+            : (toUnlit(mesh.material) as THREE.Material)
         }
       })
 
@@ -826,7 +843,7 @@ export class View {
       pt.life += dt
       if (pt.life >= pt.maxLife) {
         this.scene.remove(pt.mesh)
-        ;(pt.mesh.material as THREE.Material).dispose()
+          ; (pt.mesh.material as THREE.Material).dispose()
         this.particles.splice(i, 1)
         continue
       }
@@ -837,7 +854,7 @@ export class View {
 
       const k = 1 - pt.life / pt.maxLife
       pt.mesh.scale.setScalar(k)
-      ;(pt.mesh.material as THREE.MeshBasicMaterial).opacity = k
+        ; (pt.mesh.material as THREE.MeshBasicMaterial).opacity = k
     }
   }
 

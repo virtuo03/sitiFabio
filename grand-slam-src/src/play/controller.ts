@@ -182,7 +182,8 @@ export function startController(root: HTMLElement, code: string) {
     const WINDOW_MS = 110
     const COOLDOWN_MS = 550
     const POWER_RANGE = 20
-    const AIM_RANGE = 18
+    const AIM_RANGE = 25 // Più alto = meno sensibilità laterale
+    const AIM_DEAD_ZONE = 0.18 // Ignora i movimenti laterali molto piccoli
     const CALIBRATION_MIN = 3.5
 
     type Vec3 = { x: number; y: number; z: number }
@@ -351,7 +352,13 @@ export function startController(root: HTMLElement, code: string) {
         // L'asse laterale è stato appreso dagli swing di calibrazione, non è legato
         // a X/Y/Z: inclinare o ruotare il telefono non cambia la direzione riconosciuta.
         const lateral = dot(win.peakVector, directionAxis)
-        const aim = clampAim(lateral / AIM_RANGE)
+        const normalizedAim = Math.abs(lateral / AIM_RANGE)
+        // Zona centrale neutra: piccoli movimenti non spostano il tiro.
+        // Oltre la soglia, la sensibilità cresce gradualmente fino al massimo.
+        const adjustedAim = normalizedAim <= AIM_DEAD_ZONE
+          ? 0
+          : Math.sign(lateral) * ((normalizedAim - AIM_DEAD_ZONE) / (1 - AIM_DEAD_ZONE))
+        const aim = clampAim(adjustedAim)
         const power = Math.min(1, 0.45 + (win.peak - SWING_START) / POWER_RANGE)
         const sideLabel = aim < -0.22 ? '⬅️ Sinistra' : aim > 0.22 ? '➡️ Destra' : '⬆️ Centrale'
         swingHint.textContent = `${directionCalibrated ? '' : 'Non calibrato · '}Ultimo colpo: ${sideLabel} (${aim.toFixed(2)})`

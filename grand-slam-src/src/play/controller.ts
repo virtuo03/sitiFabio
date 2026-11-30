@@ -105,7 +105,10 @@ export function startController(root: HTMLElement, code: string) {
     const me = roster.players.find((p) => p.id === id)
     const full = !me && roster.players.length >= 4
     const rows = roster.players
-      .map((p) => `<li class="slot team-${p.team}"><span class="dot" style="background:${getChar(p.character).color}"></span><b>${esc(p.name)}</b><span class="tag">${p.team === 'A' ? 'BLU' : 'ROSSO'}</span></li>`)
+      .map(
+        (p) =>
+          `<li class="slot team-${p.team}"><span class="dot" style="background:${getChar(p.character).color}"></span><b>${esc(p.name)}</b><span class="tag">${p.team === 'A' ? 'BLU' : 'ROSSO'}</span></li>`,
+      )
       .join('')
     root.innerHTML = `
       <div class="phone lobby-phone">
@@ -117,7 +120,8 @@ export function startController(root: HTMLElement, code: string) {
         ${full ? '<p class="small err">La stanza è piena: guardi la partita.</p>' : ''}
         ${me?.leader
         ? '<button id="start" class="btn full">Avvia partita</button><p class="small">Sei il primo: avvia quando siete tutti.</p>'
-        : '<p class="small">Aspetta che il primo giocatore avvii la partita.</p>'}
+        : '<p class="small">Aspetta che il primo giocatore avvii la partita.</p>'
+      }
       </div>`
     root.querySelector('#start')?.addEventListener('click', () => send('start', { id }))
   }
@@ -173,15 +177,15 @@ export function startController(root: HTMLElement, code: string) {
     let lastMeter = 0
 
     const SWING_START = 10
-    const WINDOW_MS = 90
+    const WINDOW_MS = 55 // cattura lo scatto iniziale prima della frenata del polso
     const COOLDOWN_MS = 550
     const POWER_RANGE = 20
-    const AIM_RANGE = 12
+    const AIM_RANGE = 9
 
     let motionOn = false
     let gotMotion = false
     let lastShot = 0
-    let win: { start: number; peak: number; sumX: number; n: number } | null = null
+    let win: { start: number; peak: number; peakX: number; lockedDir: boolean } | null = null
 
     const doSwing = (power: number, aim: number) => {
       lastShot = performance.now()
@@ -205,7 +209,10 @@ export function startController(root: HTMLElement, code: string) {
       down = null
       if (dist < 25) return doSwing(0.7, 0)
       const speed = dist / dt
-      doSwing(Math.min(1, 0.45 + speed * 0.6), Math.max(-1.1, Math.min(1.1, dx / 130)))
+      const aim = Math.max(-1.25, Math.min(1.25, dx / 130))
+      const sideLabel = aim < -0.22 ? '⬅️ Dritto' : aim > 0.22 ? '➡️ Rovescio' : '⬆️ Centrale'
+      swingHint.textContent = `Ultimo colpo: ${sideLabel} (${aim.toFixed(2)})`
+      doSwing(Math.min(1, 0.45 + speed * 0.6), aim)
     })
 
     const onMotion = (e: DeviceMotionEvent) => {
@@ -227,19 +234,34 @@ export function startController(root: HTMLElement, code: string) {
       const now = performance.now()
       if (now - lastMeter > 120) {
         lastMeter = now
-        meter.textContent = `Forza ${mag.toFixed(1)} · serve > ${SWING_START}`
+        meter.textContent = `Forza ${mag.toFixed(1)} · Asse X ${ax.toFixed(1)}`
         meter.classList.toggle('over', mag > SWING_START)
       }
+
       if (!win) {
-        if (mag > SWING_START && now - lastShot > COOLDOWN_MS) win = { start: now, peak: mag, sumX: ax, n: 1 }
+        if (mag > SWING_START && now - lastShot > COOLDOWN_MS) {
+          win = { start: now, peak: mag, peakX: ax, lockedDir: Math.abs(ax) > 3.5 }
+        }
         return
       }
+
       win.peak = Math.max(win.peak, mag)
-      win.sumX += ax
-      win.n++
+      if (!win.lockedDir && Math.abs(ax) > Math.abs(win.peakX)) {
+        win.peakX = ax
+        if (Math.abs(ax) > 4.5) win.lockedDir = true
+      }
+
       if (now - win.start >= WINDOW_MS) {
-        const aim = Math.max(-1.1, Math.min(1.1, -(win.sumX / win.n) / AIM_RANGE))
+        // Dritto (da destra verso sinistra) -> ax > 0 -> aim < 0 (tira a sinistra)
+        // Rovescio (da sinistra verso destra) -> ax < 0 -> aim > 0 (tira a destra)
+        // Se sul tuo telefono il verso risulta invertito, rimuovi il "-" davanti a (win.peakX / AIM_RANGE)
+        const rawAim = -(win.peakX / AIM_RANGE)
+        const aim = Math.max(-1.25, Math.min(1.25, rawAim))
         const power = Math.min(1, 0.45 + (win.peak - SWING_START) / POWER_RANGE)
+
+        const sideLabel = aim < -0.22 ? '⬅️ Dritto' : aim > 0.22 ? '➡️ Rovescio' : '⬆️ Centrale'
+        swingHint.textContent = `Ultimo colpo: ${sideLabel} (${aim.toFixed(2)})`
+
         win = null
         doSwing(power, aim)
       }
@@ -255,7 +277,7 @@ export function startController(root: HTMLElement, code: string) {
       motionOn = true
       motionBtn.textContent = '🎾 Sensore: ON'
       motionBtn.classList.add('active')
-      swingHint.textContent = 'Racchetta attiva! Muovi il polso per colpire la palla'
+      swingHint.textContent = 'Racchetta attiva! Fai dritto o rovescio per colpire'
       gotMotion = false
       setTimeout(() => {
         if (motionOn && !gotMotion) {

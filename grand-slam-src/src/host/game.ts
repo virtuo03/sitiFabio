@@ -6,7 +6,7 @@ const G = 12
 const BALL_R = 0.12
 const REACH = 1.8 // portata CPU (metri)
 const REACH_HUMAN = 1.65 // portata umani: richiede più precisione
-const BUFFER_S = 0.14 // finestra anticipo ridotta (prima era 0.4s)
+const BUFFER_S = 0.14 // finestra anticipo
 const GAMES_TO_WIN = 3
 
 export interface GPlayer {
@@ -21,6 +21,7 @@ export interface GPlayer {
   inX: number
   inY: number
   swingT: number
+  swingSide: number // 1 = dritto, -1 = rovescio
   cooldown: number
   queued: { aim: number; power: number; t: number } | null // colpo in anticipo
 }
@@ -82,7 +83,22 @@ export class Game {
   }
 
   private makePlayer(id: string, name: string, char: CharacterDef, team: Team, bot: boolean): GPlayer {
-    return { id, name, char, team, bot, x: 0, z: 0, speed: 0, inX: 0, inY: 0, swingT: 0, cooldown: 0, queued: null }
+    return {
+      id,
+      name,
+      char,
+      team,
+      bot,
+      x: 0,
+      z: 0,
+      speed: 0,
+      inX: 0,
+      inY: 0,
+      swingT: 0,
+      swingSide: 1,
+      cooldown: 0,
+      queued: null,
+    }
   }
 
   teamPlayers(team: Team) {
@@ -110,6 +126,7 @@ export class Game {
     const p = this.players.find((q) => q.id === id)
     if (!p || p.cooldown > 0) return
     p.swingT = 0.35
+    p.swingSide = aim < 0 ? 1 : -1
     p.cooldown = 0.55 // penalità più lunga se tiri a vuoto
     this.onSwing?.(p)
 
@@ -164,7 +181,7 @@ export class Game {
     const tx = clamp(aim, -1.4, 1.4) * 3.6 + rand(-err, err) * 1.85
     const tz = dir * (2.6 + Math.min(pw, 1) * 5.8) + rand(-err, err) * 1.55
     // Scambi più rapidi
-    const T = 1.08 - Math.min(pw, 1) * 0.30
+    const T = 1.08 - Math.min(pw, 1) * 0.3
     const y0 = Math.max(b.y, 0.35)
 
     b.vy = (G * T * T * 0.5 - y0) / T
@@ -236,7 +253,6 @@ export class Game {
 
       const len = Math.hypot(p.inX, p.inY)
       const k = len > 1 ? 1 / len : 1
-      // Corsa leggermente meno "telecomandata": i tiri angolati diventano veri vincenti
       const moveFactor = p.bot ? 0.78 : 0.8
       const vx = p.inX * k * p.char.speed * moveFactor
       const vz = -p.inY * k * p.char.speed * moveFactor

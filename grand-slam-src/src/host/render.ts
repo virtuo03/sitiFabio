@@ -236,14 +236,12 @@ export class View {
           const mesh = o as THREE.Mesh
           mesh.castShadow = true
           mesh.receiveShadow = true
-          // Evita che Three.js nasconda SkinnedMesh scalate mentre l'ombra resta visibile
           mesh.frustumCulled = false
 
           const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
           for (const m of mats) {
             if (!m) continue
             m.side = THREE.DoubleSide
-            // Corregge materiali esportati da FBX/Blender con alpha=0 per errore
             if (m.transparent && m.opacity === 0) {
               m.transparent = false
               m.opacity = 1
@@ -334,7 +332,10 @@ export class View {
       v.body.position.y = moving ? Math.abs(Math.sin(this.clock * 14)) * 0.08 : 0
       if (v.arm) {
         const k = p.swingT > 0 ? 1 - p.swingT / 0.35 : 0
+        const dir = p.team === 'A' ? p.swingSide : -p.swingSide
+        v.arm.position.x = 0.5 * dir
         v.arm.rotation.x = p.swingT > 0 ? -Math.PI / 2 + Math.sin(k * Math.PI) * 2.4 : -0.5
+        v.arm.rotation.y = p.swingT > 0 ? dir * Math.cos(k * Math.PI) * 0.9 : 0
       }
     }
   }

@@ -6,53 +6,71 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="icon" type="image/png" href="icons/logo.png">
     <title>WebGamesHub</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Anton&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css">
 </head>
 
 <body>
     <header>
-        <div class="container">
-            <h1 class="logo">WebGames<span>Hub</span></h1>
-            <nav>
-                <ul>
-                    <li><a href="#favorites" class="nav-icon"><img src="icons/star.png" alt="Favorites"></a></li>
-                    <li><a href="#geography" class="nav-icon active"><img src="icons/geography.png" alt="Geography"></a>
-                    </li>
-                    <li><a href="#general" class="nav-icon"><img src="icons/general.png" alt="General"></a></li>
-                    <li><a href="#pokemon" class="nav-icon"><img src="icons/pokemon.png" alt="Pokémon"></a></li>
-                    <li><a href="#math" class="nav-icon"><img src="icons/math.png" alt="Math"></a></li>
-                    <li><a href="#streamer" class="nav-icon"><img src="icons/twitch.png" alt="Streamer Mode"></a></li>
-                    <li><a href="#random" class="nav-icon"><img src="icons/random.png" alt="Casuale"></a></li>
+        <div class="container header-inner">
+            <div class="header-left">
+                <a href="../../" class="back-link" aria-label="Torna a fabio.fun">
+                    <i class="fas fa-arrow-left"></i>
+                    <span>fabio.fun</span>
+                </a>
+                <div class="brand-wrap">
+                    <h1 class="logo">WEBGAMES<span>HUB</span></h1>
+                    <svg class="doodle-eyes" id="nav-eyes" viewBox="0 0 44 26" aria-hidden="true">
+                        <ellipse cx="13" cy="13" rx="9" ry="11" fill="#FFFFFF" stroke="#111111" stroke-width="2.5" />
+                        <circle class="pupil" cx="14" cy="13" r="4" fill="#111111" />
+                        <ellipse cx="31" cy="13" rx="9" ry="11" fill="#FFFFFF" stroke="#111111" stroke-width="2.5" />
+                        <circle class="pupil" cx="32" cy="13" r="4" fill="#111111" />
+                    </svg>
+                </div>
+            </div>
 
+            <nav aria-label="Categories">
+                <ul>
+                    <li><a href="#favorites" class="nav-pill" title="Favorites"><img src="icons/star.png" alt=""><span>Favorites</span></a></li>
+                    <li><a href="#geography" class="nav-pill active" title="Geography"><img src="icons/geography.png" alt=""><span>Geography</span></a></li>
+                    <li><a href="#general" class="nav-pill" title="General"><img src="icons/general.png" alt=""><span>General</span></a></li>
+                    <li><a href="#pokemon" class="nav-pill" title="Pokémon"><img src="icons/pokemon.png" alt=""><span>Pokémon</span></a></li>
+                    <li><a href="#math" class="nav-pill" title="Math"><img src="icons/math.png" alt=""><span>Math</span></a></li>
+                    <li><a href="#streamer" class="nav-pill" title="Streamer"><img src="icons/twitch.png" alt=""><span>Streamer</span></a></li>
+                    <li><a href="#random" class="nav-pill" title="Random"><img src="icons/random.png" alt=""><span>Random</span></a></li>
                 </ul>
             </nav>
-            <!--<div class="search-container">
-                <input type="text" placeholder="Search games..." id="search-input">
-                <button id="search-btn"></button>
-            </div>-->
-            <button id="theme-toggle" class="theme-toggle" aria-label="Toggle dark mode">
-                <svg class="theme-icon" width="24" height="24" viewBox="0 0 24 24">
-                    <path class="moon" fill="currentColor"
-                        d="M12,3c-4.97,0-9,4.03-9,9s4.03,9,9,9s9-4.03,9-9c0-0.46-0.04-0.92-0.1-1.36c-0.98,1.37-2.58,2.26-4.4,2.26 c-2.98,0-5.4-2.42-5.4-5.4c0-1.81,0.89-3.42,2.26-4.4C12.92,3.04,12.46,3,12,3L12,3z" />
-                    <path class="sun" fill="currentColor"
-                        d="M12,9c1.65,0,3,1.35,3,3s-1.35,3-3,3s-3-1.35-3-3S10.35,9,12,9 M12,7c-2.76,0-5,2.24-5,5s2.24,5,5,5s5-2.24,5-5 S14.76,7,12,7L12,7z M2,13l2,0c0.55,0,1-0.45,1-1s-0.45-1-1-1l-2,0c-0.55,0-1,0.45-1,1S1.45,13,2,13z M20,13l2,0c0.55,0,1-0.45,1-1 s-0.45-1-1-1l-2,0c-0.55,0-1,0.45-1,1S19.45,13,20,13z M11,2v2c0,0.55,0.45,1,1,1s1-0.45,1-1V2c0-0.55-0.45-1-1-1S11,1.45,11,2z M11,20v2c0,0.55,0.45,1,1,1s1-0.45,1-1v-2c0-0.55-0.45-1-1-1C11.45,19,11,19.45,11,20z M5.99,4.58c-0.39-0.39-1.03-0.39-1.41,0 c-0.39,0.39-0.39,1.03,0,1.41l1.06,1.06c0.39,0.39,1.03,0.39,1.41,0s0.39-1.03,0-1.41L5.99,4.58z M18.36,16.95 c-0.39-0.39-1.03-0.39-1.41,0c-0.39,0.39-0.39,1.03,0,1.41l1.06,1.06c0.39,0.39,1.03,0.39,1.41,0c0.39-0.39,0.39-1.03,0-1.41 L18.36,16.95z M19.42,5.99c0.39-0.39,0.39-1.03,0-1.41c-0.39-0.39-1.03-0.39-1.41,0l-1.06,1.06c-0.39,0.39-0.39,1.03,0,1.41 s1.03,0.39,1.41,0L19.42,5.99z M7.05,18.36c0.39-0.39,0.39-1.03,0-1.41c-0.39-0.39-1.03-0.39-1.41,0l-1.06,1.06 c-0.39,0.39-0.39,1.03,0,1.41s1.03,0.39,1.41,0L7.05,18.36z" />
-                </svg>
-            </button>
+
+            <div class="search-container">
+                <input type="text" placeholder="Search games..." id="search-input" aria-label="Search games">
+                <button id="search-btn" type="button" aria-label="Search"><i class="fas fa-magnifying-glass"></i></button>
+            </div>
         </div>
     </header>
 
     <main>
         <section class="hero">
             <div class="container">
-                <h2>The site you need during a tech pause</h2>
-                <p>Curated collection of themed browser games</p>
+                <p class="hero-subtitle">Curated collection of themed browser games — zero downloads, instant play</p>
+
+                <div class="manifesto-row">
+                    <span>BROWSER GAMES ONLY</span>
+                    <span>DAILY CHALLENGES &amp; PARTY GAMES</span>
+                    <span>NO DOWNLOADS REQUIRED</span>
+                </div>
             </div>
         </section>
 
         <section id="favorites" class="game-section">
             <div class="container">
-                <h2 class="section-title">Your Favorites</h2>
-                <p class="section-description">Your starred games appear here</p>
+                <div class="section-head">
+                    <span class="section-badge badge-yellow">STARRED</span>
+                    <h2 class="section-title">Your Favorites</h2>
+                    <p class="section-description">Your starred games appear here</p>
+                </div>
                 <div class="games-grid" id="favorites-grid">
                     <!-- Favorite games will be loaded here by JavaScript -->
                 </div>
@@ -61,8 +79,11 @@
 
         <section id="geography" class="game-section">
             <div class="container">
-                <h2 class="section-title">Geography Games</h2>
-                <p class="section-description">Test your knowledge of the world with these geography-themed games</p>
+                <div class="section-head">
+                    <span class="section-badge badge-sky">WORLD</span>
+                    <h2 class="section-title">Geography Games</h2>
+                    <p class="section-description">Test your knowledge of the world with these geography-themed games</p>
+                </div>
                 <div class="games-grid" id="geography-grid">
                     <!-- Geography games will be loaded here by JavaScript -->
                 </div>
@@ -71,8 +92,11 @@
 
         <section id="general" class="game-section">
             <div class="container">
-                <h2 class="section-title">General Games</h2>
-                <p class="section-description">Popular word and guessing games</p>
+                <div class="section-head">
+                    <span class="section-badge badge-lime">DAILY &amp; TRIVIA</span>
+                    <h2 class="section-title">General Games</h2>
+                    <p class="section-description">Popular word and guessing games</p>
+                </div>
                 <div class="games-grid" id="general-grid">
                     <!-- General games will be loaded here by JavaScript -->
                 </div>
@@ -81,35 +105,50 @@
 
         <section id="pokemon" class="game-section">
             <div class="container">
-                <h2 class="section-title">Pokémon Games</h2>
-                <p class="section-description">For all Pokémon fans - test your knowledge of the franchise</p>
+                <div class="section-head">
+                    <span class="section-badge badge-yellow">POKÉDEX</span>
+                    <h2 class="section-title">Pokémon Games</h2>
+                    <p class="section-description">For all Pokémon fans — test your knowledge of the franchise</p>
+                </div>
                 <div class="games-grid" id="pokemon-grid">
                     <!-- Pokémon games will be loaded here by JavaScript -->
                 </div>
             </div>
         </section>
+
         <section id="math" class="game-section">
             <div class="container">
-                <h2 class="section-title">Math Games</h2>
-                <p class="section-description">Challenge your numerical skills with these math-based games</p>
+                <div class="section-head">
+                    <span class="section-badge badge-coral">NUMBERS</span>
+                    <h2 class="section-title">Math Games</h2>
+                    <p class="section-description">Challenge your numerical skills with these math-based games</p>
+                </div>
                 <div class="games-grid" id="math-grid">
                     <!-- Math games will be loaded here by JavaScript -->
                 </div>
             </div>
         </section>
+
         <section id="streamer" class="game-section">
             <div class="container">
-                <h2 class="section-title">"Streamer Games"</h2>
-                <p class="section-description">If you want to play with your chat</p>
+                <div class="section-head">
+                    <span class="section-badge badge-violet">MULTIPLAYER</span>
+                    <h2 class="section-title">"Streamer Games"</h2>
+                    <p class="section-description">If you want to play with your chat or friends</p>
+                </div>
                 <div class="games-grid" id="streamer-grid">
                     <!-- Streamer games will be loaded here by JavaScript -->
                 </div>
             </div>
         </section>
+
         <section id="random" class="game-section">
             <div class="container">
-                <h2 class="section-title">Random Game</h2>
-                <p class="section-description">Click to play a random game from all categories</p>
+                <div class="section-head">
+                    <span class="section-badge badge-ink">FEELING LUCKY</span>
+                    <h2 class="section-title">Random Game</h2>
+                    <p class="section-description">Click to play a random game from all categories</p>
+                </div>
                 <div class="random-game-container">
                     <div class="random-game-card" id="random-game-card">
                         <div class="dice-animation-container">
@@ -117,9 +156,9 @@
                             <img src="icons/giphy (2).gif" alt="Dice Rolling" class="dice-gif">
                         </div>
                         <div class="random-game-content">
-                            <h3>Random Game</h3>
-                            <p>Click to play a random game from all categories</p>
-                            <button class="random-game-btn">Play Now</button>
+                            <h3>RANDOM PICK</h3>
+                            <p>Not sure what to play? Let the dice pick a game from the entire archive.</p>
+                            <button class="random-game-btn" type="button">Play Random Now <i class="fas fa-arrow-right"></i></button>
                         </div>
                     </div>
                 </div>
@@ -132,8 +171,8 @@
         <div class="container">
             <div class="footer-content">
                 <div class="footer-section about">
-                    <h3>About GameHub</h3>
-                    <p>GameHub is a curated collection of the best themed browser games. No downloads required!</p>
+                    <h3>WEBGAMESHUB</h3>
+                    <p>Curated collection of the best themed browser games. No downloads required!</p>
                 </div>
                 <div class="footer-section links">
                     <h3>Quick Links</h3>
@@ -141,30 +180,17 @@
                         <li><a href="#geography">Geography Games</a></li>
                         <li><a href="#general">General Games</a></li>
                         <li><a href="#pokemon">Pokémon Games</a></li>
-                        <li><a href="#math">Math</a></li>
+                        <li><a href="#math">Math Games</a></li>
+                        <li><a href="#streamer">Streamer Games</a></li>
                     </ul>
                 </div>
                 <div class="footer-section contact">
                     <h3>Suggest a Game</h3>
-                    <p>dm me on discord</p>
+                    <p>DM me on Discord — Made by Virtuofabio</p>
                 </div>
-                <!--In the footer section, add this to one of the columns or create a new one
-                <div class="footer-section donations">
-                    <h3>Support Me</h3>
-                    <p>Buy me a slice of pizza. I freaking love pizza.</p>
-                    <form action="https://www.paypal.com/donate" method="post" target="_blank"
-                        style="margin-top: 10px;">
-                        <input type="hidden" name="business" value="fabiorovituso@gmail.com" />
-                        <input type="hidden" name="currency_code" value="EUR" />
-                        <input type="hidden" name="amount" value="1.00" />
-                        <button type="submit" class="donate-button">Donate 1€ (not needed)</button>
-                    </form>
-                </div>-->
             </div>
         </div>
-        <div class="footer-bottom">
-            <p> Made by Virtuofabio</p>
-        </div>
+        <div class="giant-footer-word" aria-hidden="true">WEBGAMESHUB</div>
     </footer>
 
     <script src="script.js"></script>

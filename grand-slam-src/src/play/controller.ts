@@ -133,10 +133,11 @@ export function startController(root: HTMLElement, code: string) {
     if (root.querySelector('.pad')) return updatePadInfo()
     root.innerHTML = `
       <div class="pad team-${team}" style="grid-template-columns:1fr">
-        <div class="pad-top">
+        <div class="pad-top" style="flex-wrap:wrap">
           <span class="who">${esc(name)} · ${team === 'A' ? 'Blu' : 'Rosso'}</span>
           <span class="score" id="pscore">0 – 0</span>
           <button id="motion" class="chip">🎾 Sensore: OFF</button>
+          <button id="calibrate" class="chip" type="button">🎯 Calibra direzione</button>
         </div>
         <div class="pad-msg" id="pmsg"></div>
         <div class="zone swing" id="swing">
@@ -172,20 +173,46 @@ export function startController(root: HTMLElement, code: string) {
   function setupPad() {
     const swing = root.querySelector<HTMLElement>('#swing')!
     const motionBtn = root.querySelector<HTMLElement>('#motion')!
+    const calibrateBtn = root.querySelector<HTMLButtonElement>('#calibrate')!
     const swingHint = root.querySelector<HTMLElement>('#swingHint')!
     const meter = root.querySelector<HTMLElement>('#meter')!
     let lastMeter = 0
 
-    const SWING_START = 10
-    const WINDOW_MS = 55 // cattura lo scatto iniziale prima della frenata del polso
+    const SWING_START = 7.5
+    const WINDOW_MS = 110
     const COOLDOWN_MS = 550
     const POWER_RANGE = 20
     const AIM_RANGE = 9
+    const CALIBRATION_MIN = 3.5
+
+    type Vec3 = { x: number; y: number; z: number }
+    type CalibrationPhase = 'idle' | 'right' | 'left' | 'done'
 
     let motionOn = false
     let gotMotion = false
     let lastShot = 0
-    let win: { start: number; peak: number; peakX: number; lockedDir: boolean } | null = null
+    let calibrationPhase: CalibrationPhase = 'idle'
+    let rightSample: Vec3 | null = null
+    let leftSample: Vec3 | null = null
+    let calibrationPeak: { magnitude: number; vector: Vec3 } | null = null
+    let directionAxis: Vec3 = { x: 1, y: 0, z: 0 } // fallback finché non viene calibrato
+    let directionCalibrated = false
+    let gravity: Vec3 | null = null
+    let win: { start: number; peak: number; peakVector: Vec3 } | null = null
+
+    const magnitude = (v: Vec3) => Math.hypot(v.x, v.y, v.z)
+    const normalize = (v: Vec3): Vec3 | null => {
+      const m = magnitude(v)
+      return m > 0.001 ? { x: v.x / m, y: v.y / m, z: v.z / m } : null
+    }
+    const dot = (a: Vec3, b: Vec3) => a.x * b.x + a.y * b.y + a.z * b.z
+    const clampAim = (value: number) => Math.max(-1.25, Math.min(1.25, value))
+
+    const updateCalibrationButton = () => {
+      if (calibrationPhase === 'right') calibrateBtn.textContent = '1/2 · Ora swing DESTRA'
+      else if (calibrationPhase === 'left') calibrateBtn.textContent = '2/2 · Ora swing SINISTRA'
+      else calibrateBtn.textContent = directionCalibrated ? '🎯 Ricalibra direzione' : '🎯 Calibra direzione'
+    }
 
     const doSwing = (power: number, aim: number) => {
       lastShot = performance.now()
@@ -194,6 +221,57 @@ export function startController(root: HTMLElement, code: string) {
       swing.classList.add('hit')
       setTimeout(() => swing.classList.remove('hit'), 180)
     }
+
+    // Calibrazione guidata in due passaggi: un movimento verso destra e uno verso sinistra.
+    // La differenza fra i due vettori identifica l'asse laterale reale del giocatore,
+    // anche se il telefono è inclinato o ruotato mentre viene impugnato.
+    calibrateBtn.addEventListener('click', () => {
+      if (!motionOn) {
+        swingHint.textContent = 'Prima attiva il sensore, poi calibra la direzione.'
+        return
+      }
+      if (calibrationPhase === 'idle' || calibrationPhase === 'done') {
+        calibrationPhase = 'right'
+        rightSample = null
+        leftSample = null
+        calibrationPeak = null
+        win = null
+        swingHint.textContent = 'Calibrazione 1/2: fai uno swing deciso verso DESTRA, poi premi di nuovo il pulsante.'
+      } else if (calibrationPhase === 'right') {
+        rightSample = calibrationPeak && calibrationPeak.magnitude >= CALIBRATION_MIN
+          ? calibrationPeak.vector
+          : null
+        calibrationPeak = null
+        calibrationPhase = 'left'
+        swingHint.textContent = 'Calibrazione 2/2: fai uno swing deciso verso SINISTRA, poi premi di nuovo il pulsante.'
+      } else {
+        leftSample = calibrationPeak && calibrationPeak.magnitude >= CALIBRATION_MIN
+          ? calibrationPeak.vector
+          : null
+        calibrationPeak = null
+        calibrationPhase = 'done'
+
+        if (!rightSample || !leftSample) {
+          directionCalibrated = false
+          swingHint.textContent = 'Calibrazione non riuscita: i movimenti erano troppo deboli. Riprova con due swing più decisi.'
+        } else {
+          const axis = normalize({
+            x: rightSample.x - leftSample.x,
+            y: rightSample.y - leftSample.y,
+            z: rightSample.z - leftSample.z,
+          })
+          if (!axis) {
+            directionCalibrated = false
+            swingHint.textContent = 'Non riesco a distinguere destra e sinistra. Riprova la calibrazione.'
+          } else {
+            directionAxis = axis
+            directionCalibrated = true
+            swingHint.textContent = 'Direzione calibrata! Ora gioca normalmente: swing a destra = tiro a destra.'
+          }
+        }
+      }
+      updateCalibrationButton()
+    })
 
     let down: { t: number; x: number; y: number } | null = null
     swing.addEventListener('pointerdown', (e) => {
@@ -209,8 +287,8 @@ export function startController(root: HTMLElement, code: string) {
       down = null
       if (dist < 25) return doSwing(0.7, 0)
       const speed = dist / dt
-      const aim = Math.max(-1.25, Math.min(1.25, dx / 130))
-      const sideLabel = aim < -0.22 ? '⬅️ Dritto' : aim > 0.22 ? '➡️ Rovescio' : '⬆️ Centrale'
+      const aim = clampAim(dx / 130)
+      const sideLabel = aim < -0.22 ? '⬅️ Sinistra' : aim > 0.22 ? '➡️ Destra' : '⬆️ Centrale'
       swingHint.textContent = `Ultimo colpo: ${sideLabel} (${aim.toFixed(2)})`
       doSwing(Math.min(1, 0.45 + speed * 0.6), aim)
     })
@@ -218,50 +296,65 @@ export function startController(root: HTMLElement, code: string) {
     const onMotion = (e: DeviceMotionEvent) => {
       if (!motionOn) return
       gotMotion = true
-      const a = e.acceleration
-      let mag = 0
-      let ax = 0
 
-      if (a && a.x !== null) {
-        ax = a.x ?? 0
-        mag = Math.hypot(ax, a.y ?? 0, a.z ?? 0)
+      // Preferisce l'accelerazione lineare. Se il browser fornisce solo quella
+      // comprensiva di gravità, stima e sottrae lentamente la componente statica.
+      let v: Vec3 | null = null
+      const a = e.acceleration
+      if (a && a.x !== null && a.y !== null && a.z !== null) {
+        v = { x: a.x ?? 0, y: a.y ?? 0, z: a.z ?? 0 }
       } else if (e.accelerationIncludingGravity) {
         const g = e.accelerationIncludingGravity
-        ax = g.x ?? 0
-        mag = Math.abs(Math.hypot(ax, g.y ?? 0, g.z ?? 0) - 9.8)
+        const raw = { x: g.x ?? 0, y: g.y ?? 0, z: g.z ?? 0 }
+        if (!gravity) gravity = raw
+        const alpha = 0.08
+        gravity = {
+          x: gravity.x + alpha * (raw.x - gravity.x),
+          y: gravity.y + alpha * (raw.y - gravity.y),
+          z: gravity.z + alpha * (raw.z - gravity.z),
+        }
+        v = { x: raw.x - gravity.x, y: raw.y - gravity.y, z: raw.z - gravity.z }
       }
+      if (!v) return
 
+      const mag = magnitude(v)
       const now = performance.now()
+
       if (now - lastMeter > 120) {
         lastMeter = now
-        meter.textContent = `Forza ${mag.toFixed(1)} · Asse X ${ax.toFixed(1)}`
+        const lateral = dot(v, directionAxis)
+        meter.textContent = `Forza ${mag.toFixed(1)} · Laterale ${lateral.toFixed(1)}`
         meter.classList.toggle('over', mag > SWING_START)
       }
 
-      if (!win) {
-        if (mag > SWING_START && now - lastShot > COOLDOWN_MS) {
-          win = { start: now, peak: mag, peakX: ax, lockedDir: Math.abs(ax) > 3.5 }
+      // Durante la calibrazione raccoglie il campione più energico del singolo swing.
+      if (calibrationPhase === 'right' || calibrationPhase === 'left') {
+        if (mag > (calibrationPeak?.magnitude ?? CALIBRATION_MIN)) {
+          calibrationPeak = { magnitude: mag, vector: v }
         }
         return
       }
 
-      win.peak = Math.max(win.peak, mag)
-      if (!win.lockedDir && Math.abs(ax) > Math.abs(win.peakX)) {
-        win.peakX = ax
-        if (Math.abs(ax) > 4.5) win.lockedDir = true
+      if (!win) {
+        if (mag > SWING_START && now - lastShot > COOLDOWN_MS) {
+          win = { start: now, peak: mag, peakVector: v }
+        }
+        return
+      }
+
+      if (mag > win.peak) {
+        win.peak = mag
+        win.peakVector = v
       }
 
       if (now - win.start >= WINDOW_MS) {
-        // Dritto (da destra verso sinistra) -> ax > 0 -> aim < 0 (tira a sinistra)
-        // Rovescio (da sinistra verso destra) -> ax < 0 -> aim > 0 (tira a destra)
-        // Se sul tuo telefono il verso risulta invertito, rimuovi il "-" davanti a (win.peakX / AIM_RANGE)
-        const rawAim = -(win.peakX / AIM_RANGE)
-        const aim = Math.max(-1.25, Math.min(1.25, rawAim))
+        // L'asse laterale è stato appreso dagli swing di calibrazione, non è legato
+        // a X/Y/Z: inclinare o ruotare il telefono non cambia la direzione riconosciuta.
+        const lateral = dot(win.peakVector, directionAxis)
+        const aim = clampAim(lateral / AIM_RANGE)
         const power = Math.min(1, 0.45 + (win.peak - SWING_START) / POWER_RANGE)
-
-        const sideLabel = aim < -0.22 ? '⬅️ Dritto' : aim > 0.22 ? '➡️ Rovescio' : '⬆️ Centrale'
-        swingHint.textContent = `Ultimo colpo: ${sideLabel} (${aim.toFixed(2)})`
-
+        const sideLabel = aim < -0.22 ? '⬅️ Sinistra' : aim > 0.22 ? '➡️ Destra' : '⬆️ Centrale'
+        swingHint.textContent = `${directionCalibrated ? '' : 'Non calibrato · '}Ultimo colpo: ${sideLabel} (${aim.toFixed(2)})`
         win = null
         doSwing(power, aim)
       }
@@ -271,19 +364,22 @@ export function startController(root: HTMLElement, code: string) {
       const DME = DeviceMotionEvent as unknown as { requestPermission?: () => Promise<string> }
       if (DME.requestPermission) {
         const res = await DME.requestPermission().catch(() => 'denied')
-        if (res !== 'granted') return
+        if (res !== 'granted') {
+          swingHint.textContent = 'Permesso sensore negato. Abilita il movimento dalle impostazioni del browser.'
+          return
+        }
       }
       addEventListener('devicemotion', onMotion)
       motionOn = true
       motionBtn.textContent = '🎾 Sensore: ON'
       motionBtn.classList.add('active')
-      swingHint.textContent = 'Racchetta attiva! Fai dritto o rovescio per colpire'
+      swingHint.textContent = 'Sensore attivo. Premi «Calibra direzione» e segui i due passaggi.'
       gotMotion = false
       setTimeout(() => {
         if (motionOn && !gotMotion) {
           motionBtn.textContent = '🎾 Sensore: non disponibile'
           motionBtn.classList.remove('active')
-          swingHint.textContent = 'Il telefono non invia i sensori (servono HTTPS). Intanto tocca o trascina per colpire.'
+          swingHint.textContent = 'Il telefono non invia i sensori (serve HTTPS). Puoi intanto toccare o trascinare per colpire.'
         }
       }, 2500)
     }
@@ -292,18 +388,19 @@ export function startController(root: HTMLElement, code: string) {
       if (motionOn) {
         removeEventListener('devicemotion', onMotion)
         motionOn = false
+        win = null
+        calibrationPhase = 'idle'
         motionBtn.textContent = '🎾 Sensore: OFF'
         motionBtn.classList.remove('active')
         swingHint.textContent = 'Tocca o trascina per colpire (oppure attiva Sensore)'
+        updateCalibrationButton()
         return
       }
       await enableMotion()
     })
 
     const DME = DeviceMotionEvent as unknown as { requestPermission?: () => Promise<string> }
-    if (!DME.requestPermission) {
-      enableMotion()
-    }
+    if (!DME.requestPermission) enableMotion()
 
     navigator.wakeLock?.request('screen').catch(() => { })
 

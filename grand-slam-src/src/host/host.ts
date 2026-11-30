@@ -3,11 +3,11 @@ import { getChar } from '../characters'
 import { makeCode, openRoom, type PlayerInfo, type Roster, type RosterPlayer, type Team } from '../net'
 import { Game } from './game'
 import { View } from './render'
+import { sound } from './sound'
 
 const MAX_PLAYERS = 4
 
 export function startHost(root: HTMLElement) {
-  // Su TV tutto (scritte, tabellone, lobby) cresce con lo schermo: ogni misura in rem si adatta
   document.documentElement.style.fontSize = 'clamp(16px, 1.15vw, 30px)'
   const code = makeCode()
   const basePath = location.pathname.replace(/index\.html$/, '')
@@ -21,6 +21,7 @@ export function startHost(root: HTMLElement) {
         <div class="brow b"><span class="tn" id="nB"></span><b id="gB">0</b><b id="pB">0</b></div>
         <div class="bleg"><span></span><span>game</span><span>punti</span></div>
       </div>
+      <button id="muteBtn" class="chip" type="button" style="position:absolute;top:1.2rem;right:1.2rem;pointer-events:auto;box-shadow:var(--shadow-hard)">🔊 Audio</button>
       <div id="banner" class="banner hidden"></div>
     </div>
     <div id="lobby" class="lobby">
@@ -45,13 +46,30 @@ export function startHost(root: HTMLElement) {
 
   const $ = <T extends HTMLElement>(id: string) => root.querySelector<T>('#' + id)!
   const view = new View($('stage'))
-  QRCode.toCanvas($('qr') as HTMLCanvasElement, joinUrl, { width: Math.max(220, Math.round(innerHeight * 0.3)), margin: 1, color: { dark: '#1b1440', light: '#f4f7ff' } })
+  QRCode.toCanvas($('qr') as HTMLCanvasElement, joinUrl, {
+    width: Math.max(220, Math.round(innerHeight * 0.3)),
+    margin: 1,
+    color: { dark: '#1b1440', light: '#f4f7ff' },
+  })
 
   let phase: 'lobby' | 'playing' = 'lobby'
   let roster: RosterPlayer[] = []
   let game: Game | null = null
 
   const channel = openRoom(code, 'host')
+
+  const muteBtn = $('muteBtn')
+  const syncMuteLabel = () => {
+    muteBtn.textContent = sound.muted ? '🔇 Muto' : '🔊 Audio'
+  }
+  syncMuteLabel()
+  muteBtn.addEventListener('click', () => {
+    void sound.init()
+    sound.toggleMute()
+    syncMuteLabel()
+  })
+  addEventListener('pointerdown', () => void sound.init(), { once: true })
+  addEventListener('keydown', () => void sound.init(), { once: true })
 
   // ── Lobby e roster ───────────────────────────────────────
   function computeRoster(): RosterPlayer[] {
@@ -107,10 +125,17 @@ export function startHost(root: HTMLElement) {
 
   // ── Partita ──────────────────────────────────────────────
   function start() {
+    void sound.init()
     phase = 'playing'
     view.clearPlayers()
     game = new Game(roster.map((p) => ({ id: p.id, name: p.name, character: p.character, team: p.team })))
     game.players.forEach((p) => view.addPlayer(p))
+    game.onHit = (power) => sound.play('kick', 0.5 + power * 0.5)
+    game.onBounce = () => sound.play('bounce', Math.min(1, Math.abs(game!.ball.vy) / 8))
+    game.onPoint = (reason, gameWon) => {
+      if (reason === 'Rete!') sound.play('net', 0.9)
+      sound.play(gameWon ? 'win' : 'point', 0.85)
+    }
     game.onChange = () => {
       drawHud()
       channel.send({ type: 'broadcast', event: 'state', payload: game!.stateMsg() })
@@ -157,7 +182,7 @@ export function startHost(root: HTMLElement) {
   $('hint').textContent = 'Il primo giocatore può avviare dal telefono, oppure premi Invio / il pulsante sulla TV.'
   drawRoster()
 
-  navigator.wakeLock?.request('screen').catch(() => { })
+  navigator.wakeLock?.request('screen').catch(() => {})
 
   // ── Loop ─────────────────────────────────────────────────
   let last = performance.now()

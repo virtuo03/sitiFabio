@@ -4,9 +4,9 @@ import type { StateMsg, Team } from '../net'
 export const COURT = { halfW: 4.1, halfL: 9, net: 0.95 }
 const G = 12
 const BALL_R = 0.12
-const REACH = 1.8 // portata CPU (metri)
-const REACH_HUMAN = 1.65 // portata umani: richiede più precisione
-const BUFFER_S = 0.14 // finestra anticipo
+const REACH = 1.8
+const REACH_HUMAN = 1.65
+const BUFFER_S = 0.14
 const GAMES_TO_WIN = 3
 
 export interface GPlayer {
@@ -19,14 +19,14 @@ export interface GPlayer {
   z: number
   vx: number
   vz: number
-  speed: number // velocità istantanea (per le animazioni)
+  speed: number
   inX: number
   inY: number
   arrived: boolean
   swingT: number
-  swingSide: number // 1 = dritto, -1 = rovescio
+  swingSide: number
   cooldown: number
-  queued: { aim: number; power: number; t: number } | null // colpo in anticipo
+  queued: { aim: number; power: number; t: number } | null
 }
 
 export interface Ball {
@@ -70,7 +70,9 @@ export class Game {
 
   onChange?: () => void
   onSwing?: (p: GPlayer) => void
+  onHit?: (power: number) => void
   onBounce?: () => void
+  onPoint?: (reason: string, gameWon: boolean) => void
 
   constructor(humans: HumanSeat[]) {
     for (const h of humans) {
@@ -137,7 +139,7 @@ export class Game {
     if (!p || p.cooldown > 0) return
     p.swingT = 0.35
     p.swingSide = aim < 0 ? 1 : -1
-    p.cooldown = 0.55 // penalità più lunga se tiri a vuoto
+    p.cooldown = 0.55
     this.onSwing?.(p)
 
     if (this.phase === 'serve') {
@@ -169,7 +171,6 @@ export class Game {
 
     const dist = Math.hypot(b.x - p.x, b.z - p.z)
     const maxReach = p.bot ? REACH : REACH_HUMAN
-    // timingQuality: 1.0 allo sweet spot, scende fino a 0.35 se colpisci troppo presto o tardi
     const timingQuality = isServe ? 0.92 : clamp(1.18 - (dist / maxReach) * 0.85, 0.35, 1)
 
     this.lastShotBy = p.id
@@ -184,13 +185,11 @@ export class Game {
     }
 
     const pw = clamp(power * p.char.power * timingQuality, 0.25, 1.15)
-    // Timing impreciso = tiro meno controllato e rischio fuori/rete più alto
     const timingPenalty = (1 - timingQuality) * 1.45
     const err = (1 - p.char.precision) * (0.6 + pw * 1.6) + timingPenalty
 
     const tx = clamp(aim, -1.4, 1.4) * 3.6 + rand(-err, err) * 1.85
     const tz = dir * (2.6 + Math.min(pw, 1) * 5.8) + rand(-err, err) * 1.55
-    // Scambi più rapidi
     const T = 1.08 - Math.min(pw, 1) * 0.3
     const y0 = Math.max(b.y, 0.35)
 
@@ -199,6 +198,7 @@ export class Game {
     b.vz = (tz - b.z) / T
     this.lastHit = p.team
     this.bounces = 0
+    this.onHit?.(pw)
   }
 
   private startServe() {
@@ -221,7 +221,10 @@ export class Game {
     const p = this.points[team]
     const o = this.points[other(team)]
     const name = team === 'A' ? 'Blu' : 'Rosso'
-    if (p >= 4 && p - o >= 2) {
+    const gameWon = p >= 4 && p - o >= 2
+    this.onPoint?.(reason, gameWon)
+
+    if (gameWon) {
       this.games[team]++
       this.points = { A: 0, B: 0 }
       this.gameCount++
@@ -267,7 +270,6 @@ export class Game {
       const targetVx = p.inX * k * p.char.speed * moveFactor
       const targetVz = -p.inY * k * p.char.speed * moveFactor
 
-      // Smorzamento morbido: accelera e frena senza scatti istantanei
       const smooth = 1 - Math.exp(-14 * dt)
       p.vx += (targetVx - p.vx) * smooth
       p.vz += (targetVz - p.vz) * smooth
@@ -391,7 +393,6 @@ export class Game {
     const dz = tz - p.z
     const distance = Math.hypot(dx, dz)
 
-    // Isteresi: si ferma sotto 0.45m, riparte solo se il bersaglio si sposta oltre 0.85m
     if (p.arrived) {
       if (distance > 0.85) p.arrived = false
     } else if (distance < 0.45) {

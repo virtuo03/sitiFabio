@@ -8,10 +8,21 @@ const SOUND_FILES: Record<SoundName, string> = {
   win: `${import.meta.env.BASE_URL}sounds/win.mp3`,
 }
 
+const BGM_URL = `${import.meta.env.BASE_URL}sounds/bgm.mp3`
+
+// Giro arcade/sport 124 BPM (basso + accordo leggero)
+const BASS_SEQ = [130.81, 0, 130.81, 164.81, 174.61, 0, 196.0, 164.81, 220.0, 0, 196.0, 174.61, 196.0, 0, 246.94, 196.0]
+const LEAD_SEQ = [523.25, 659.25, 783.99, 659.25, 698.46, 880.0, 783.99, 659.25, 880.0, 783.99, 698.46, 659.25, 587.33, 659.25, 783.99, 0]
+
 class SoundEngine {
   private ctx: AudioContext | null = null
   private buffers = new Map<SoundName, AudioBuffer>()
   private loaded = false
+  private bgmAudio: HTMLAudioElement | null = null
+  private bgmFileAvailable: boolean | null = null
+  private bgmTimer: number | null = null
+  private bgmStep = 0
+  private musicWanted = false
   muted = localStorage.getItem('gs-mute') === '1'
 
   async init() {
@@ -24,28 +35,125 @@ class SoundEngine {
     if (this.ctx?.state === 'suspended') {
       await this.ctx.resume().catch(() => {})
     }
-    if (this.loaded || !this.ctx) return
-    this.loaded = true
+    if (!this.loaded && this.ctx) {
+      this.loaded = true
+      for (const [name, url] of Object.entries(SOUND_FILES) as [SoundName, string][]) {
+        fetch(url)
+          .then(async (res) => {
+            const type = res.headers.get('content-type') ?? ''
+            if (!res.ok || type.includes('text/html')) return
+            const arr = await res.arrayBuffer()
+            const buf = await this.ctx!.decodeAudioData(arr)
+            this.buffers.set(name, buf)
+          })
+          .catch(() => {})
+      }
+      this.probeBgm()
+    }
+    if (this.musicWanted && !this.muted) {
+      this.startMusic()
+    }
+  }
 
-    for (const [name, url] of Object.entries(SOUND_FILES) as [SoundName, string][]) {
-      fetch(url)
-        .then(async (res) => {
-          const type = res.headers.get('content-type') ?? ''
-          if (!res.ok || type.includes('text/html')) return
-          const arr = await res.arrayBuffer()
-          const buf = await this.ctx!.decodeAudioData(arr)
-          this.buffers.set(name, buf)
-        })
-        .catch(() => {
-          // File non ancora presente: userà il fallback sintetizzato
-        })
+  private async probeBgm() {
+    if (this.bgmFileAvailable !== null) return
+    try {
+      const head = await fetch(BGM_URL, { method: 'HEAD' })
+      const type = head.headers.get('content-type') ?? ''
+      this.bgmFileAvailable = head.ok && !type.includes('text/html')
+    } catch {
+      this.bgmFileAvailable = false
+    }
+    if (this.musicWanted && !this.muted) {
+      this.startMusic()
+    }
+  }
+
+  startMusic() {
+    this.musicWanted = true
+    if (this.muted) return
+
+    // 1. Se esiste public/sounds/bgm.mp3, riproduce quello in loop
+    if (this.bgmFileAvailable) {
+      this.stopSynthLoop()
+      if (!this.bgmAudio) {
+        this.bgmAudio = new Audio(BGM_URL)
+        this.bgmAudio.loop = true
+        this.bgmAudio.volume = 0.22
+      }
+      this.bgmAudio.play().catch(() => {})
+      return
+    }
+
+    // 2. Altrimenti avvia il loop arcade sintetizzato (124 BPM = ~121ms a sedicesimo)
+    if (this.bgmTimer !== null) return
+    if (!this.ctx) {
+      void this.init()
+      return
+    }
+    this.bgmTimer = window.setInterval(() => {
+      if (this.muted || !this.ctx || this.ctx.state !== 'running') return
+      this.playBgmStep(this.ctx, this.bgmStep)
+      this.bgmStep = (this.bgmStep + 1) % BASS_SEQ.length
+    }, 121)
+  }
+
+  stopMusic() {
+    this.musicWanted = false
+    this.bgmAudio?.pause()
+    this.stopSynthLoop()
+  }
+
+  private stopSynthLoop() {
+    if (this.bgmTimer !== null) {
+      clearInterval(this.bgmTimer)
+      this.bgmTimer = null
     }
   }
 
   toggleMute(): boolean {
     this.muted = !this.muted
     localStorage.setItem('gs-mute', this.muted ? '1' : '0')
+    if (this.muted) {
+      this.bgmAudio?.pause()
+      this.stopSynthLoop()
+    } else if (this.musicWanted) {
+      void this.init()
+      this.startMusic()
+    }
     return this.muted
+  }
+
+  private playBgmStep(ctx: AudioContext, step: number) {
+    const now = ctx.currentTime
+    const bassFreq = BASS_SEQ[step]
+    const leadFreq = LEAD_SEQ[step]
+
+    if (bassFreq > 0) {
+      const osc = ctx.createOscillator()
+      const gain = ctx.createGain()
+      osc.type = 'triangle'
+      osc.frequency.setValueAtTime(bassFreq, now)
+      gain.gain.setValueAtTime(0.06, now)
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11)
+      osc.connect(gain)
+      gain.connect(ctx.destination)
+      osc.start(now)
+      osc.stop(now + 0.115)
+    }
+
+    if (leadFreq > 0) {
+      const osc = ctx.createOscillator()
+      const gain = ctx.createGain()
+      osc.type = 'square'
+      osc.frequency.setValueAtTime(leadFreq, now)
+      gain.gain.setValueAtTime(0.018, now)
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09)
+      osc.connect(gain)
+      gain.connect(ctx.destination)
+      osc.start(now)
+      osc.stop(now + 0.095)
+    }
   }
 
   play(name: SoundName, intensity = 1) {

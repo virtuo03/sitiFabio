@@ -15,13 +15,13 @@ export function startHost(root: HTMLElement) {
 
   root.innerHTML = `
     <div id="stage"></div>
+    <button id="muteBtn" class="chip" type="button" style="position:fixed;top:1.2rem;right:1.2rem;z-index:5;box-shadow:var(--shadow-hard)">🔊 Audio</button>
     <div id="hud" class="hidden">
       <div class="board">
         <div class="brow a"><span class="tn" id="nA"></span><b id="gA">0</b><b id="pA">0</b></div>
         <div class="brow b"><span class="tn" id="nB"></span><b id="gB">0</b><b id="pB">0</b></div>
         <div class="bleg"><span></span><span>game</span><span>punti</span></div>
       </div>
-      <button id="muteBtn" class="chip" type="button" style="position:absolute;top:1.2rem;right:1.2rem;pointer-events:auto;box-shadow:var(--shadow-hard)">🔊 Audio</button>
       <div id="banner" class="banner hidden"></div>
     </div>
     <div id="lobby" class="lobby">
@@ -63,14 +63,18 @@ export function startHost(root: HTMLElement) {
     muteBtn.textContent = sound.muted ? '🔇 Muto' : '🔊 Audio'
   }
   syncMuteLabel()
-  muteBtn.addEventListener('click', () => {
+  muteBtn.addEventListener('click', (e) => {
+    e.stopPropagation()
     void sound.init()
     sound.toggleMute()
     syncMuteLabel()
   })
-  addEventListener('pointerdown', () => void sound.init(), { once: true })
-  addEventListener('keydown', () => void sound.init(), { once: true })
-
+  const unlockAndPlayMusic = () => {
+    void sound.init()
+    sound.startMusic()
+  }
+  addEventListener('pointerdown', unlockAndPlayMusic, { once: true })
+  addEventListener('keydown', unlockAndPlayMusic, { once: true })
   // ── Lobby e roster ───────────────────────────────────────
   function computeRoster(): RosterPlayer[] {
     const state = channel.presenceState() as Record<string, PlayerInfo[]>
@@ -182,7 +186,7 @@ export function startHost(root: HTMLElement) {
   $('hint').textContent = 'Il primo giocatore può avviare dal telefono, oppure premi Invio / il pulsante sulla TV.'
   drawRoster()
 
-  navigator.wakeLock?.request('screen').catch(() => {})
+  navigator.wakeLock?.request('screen').catch(() => { })
 
   // ── Loop ─────────────────────────────────────────────────
   let last = performance.now()

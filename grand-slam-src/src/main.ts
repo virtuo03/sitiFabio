@@ -8,9 +8,9 @@ const hash = location.hash.replace(/^#\/?/, '') // "host" oppure "play/ABCD"
 addEventListener('hashchange', () => location.reload())
 
 if (!hasSupabase) {
-  root.innerHTML = `<div class="phone"><h1 class="logo small-logo">Manca Supabase</h1>
-    <p>Crea il file <b>.env</b> con <b>VITE_SUPABASE_URL</b> e <b>VITE_SUPABASE_ANON_KEY</b> (vedi .env.example), poi riavvia.
-    Su Vercel aggiungi le stesse variabili in Settings → Environment Variables.</p></div>`
+  root.innerHTML = `<div class="phone"><div class="card-box"><h1 class="logo small-logo">Manca Supabase</h1>
+    <p class="small">Crea il file <b>.env</b> con <b>VITE_SUPABASE_URL</b> e <b>VITE_SUPABASE_ANON_KEY</b> (vedi .env.example), poi riavvia.
+    Su Vercel aggiungi le stesse variabili in Settings → Environment Variables.</p></div></div>`
 } else if (hash === 'host') {
   startHost(root)
 } else if (hash.startsWith('play/') && hash.length >= 9) {
@@ -18,13 +18,21 @@ if (!hasSupabase) {
 } else {
   root.innerHTML = `
     <div class="phone landing">
-      <h1 class="logo">Grand Slam<br />Party</h1>
-      <p>Il telefono è la racchetta, la TV è il campo.</p>
-      <a class="btn" href="#/host">Sulla TV: crea la stanza</a>
-      <form id="f" class="joinform">
-        <input id="c" maxlength="4" placeholder="CODICE" autocapitalize="characters" autocomplete="off" />
-        <button class="btn alt">Entra</button>
-      </form>
+      <div>
+        <span class="eyebrow">🎾 PARTY TENNIS GAME</span>
+        <h1 class="logo">Grand Slam<br /><span>Party</span></h1>
+        <p class="subtitle">Il telefono è la racchetta, la TV è il campo.</p>
+      </div>
+
+      <div class="card-box">
+        <span class="card-label">Hai già un codice stanza?</span>
+        <form id="f" class="joinform">
+          <input id="c" maxlength="4" placeholder="ABCD" autocapitalize="characters" autocomplete="off" />
+          <button class="btn alt">Entra</button>
+        </form>
+        <div class="divider">oppure</div>
+        <a class="btn full" href="#/host">Sulla TV: crea la stanza</a>
+      </div>
     </div>`
   document.getElementById('f')!.addEventListener('submit', (e) => {
     e.preventDefault()

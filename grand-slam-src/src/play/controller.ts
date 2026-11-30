@@ -182,7 +182,7 @@ export function startController(root: HTMLElement, code: string) {
     const WINDOW_MS = 110
     const COOLDOWN_MS = 550
     const POWER_RANGE = 20
-    const AIM_RANGE = 9
+    const AIM_RANGE = 18
     const CALIBRATION_MIN = 3.5
 
     type Vec3 = { x: number; y: number; z: number }

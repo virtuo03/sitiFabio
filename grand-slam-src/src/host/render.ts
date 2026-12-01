@@ -3,6 +3,7 @@ import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js'
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import type { CharacterDef } from '../characters'
+import type { ShotKind } from '../net'
 import { COURT, type Game, type GPlayer } from './game'
 
 const TEAM_COLOR = { A: 0x6ee2ff, B: 0xff6b57 }
@@ -112,6 +113,8 @@ interface PlayerView {
   actions: Partial<Record<AnimationKey, THREE.AnimationAction>>
   current: AnimationKey | null
   label: THREE.Sprite
+  ring: THREE.Mesh
+  charged: boolean
 }
 
 export class View {
@@ -120,7 +123,15 @@ export class View {
   private camera = new THREE.PerspectiveCamera(42, 16 / 9, 0.1, 200)
   private baseCamPos = new THREE.Vector3(0, 14.2, 20.5)
   private ball: THREE.Group
+  private ballCore: THREE.Mesh
   private ballShadow: THREE.Mesh
+
+  // Stella bonus sul campo
+  private star: THREE.Group
+
+  // Zoom cinematografico sul punto decisivo
+  private zoom = 0
+  private zoomActive = false
 
   // Cerchio di rimbalzo previsto a terra
   private targetGroup: THREE.Group
@@ -174,6 +185,7 @@ export class View {
       new THREE.SphereGeometry(0.245, 24, 18),
       new THREE.MeshBasicMaterial({ color: 0x111111, side: THREE.BackSide }),
     )
+    this.ballCore = ballCore
     this.ball.add(ballCore, ballOutline)
     this.scene.add(this.ball)
 
@@ -184,6 +196,29 @@ export class View {
     )
     this.ballShadow.rotation.x = -Math.PI / 2
     this.scene.add(this.ballShadow)
+
+    // Stella bonus: stella piatta gialla con contorno nero, gira e ondeggia sul campo
+    this.star = new THREE.Group()
+    const starShape = (outer: number, inner: number) => {
+      const sh = new THREE.Shape()
+      for (let i = 0; i < 10; i++) {
+        const r = i % 2 === 0 ? outer : inner
+        const a = (Math.PI / 5) * i - Math.PI / 2
+        const x = Math.cos(a) * r
+        const y = Math.sin(a) * r
+        if (i === 0) sh.moveTo(x, y)
+        else sh.lineTo(x, y)
+      }
+      sh.closePath()
+      return sh
+    }
+    const starInk = new THREE.Mesh(new THREE.ShapeGeometry(starShape(0.92, 0.42)), new THREE.MeshBasicMaterial({ color: 0x111111, side: THREE.DoubleSide }))
+    const starFill = new THREE.Mesh(new THREE.ShapeGeometry(starShape(0.72, 0.32)), new THREE.MeshBasicMaterial({ color: 0xffe047, side: THREE.DoubleSide }))
+    starFill.position.z = 0.01
+    this.star.add(starInk, starFill)
+    this.star.rotation.x = -Math.PI / 2
+    this.star.visible = false
+    this.scene.add(this.star)
 
     // Cerchio di rimbalzo a terra (Target Ring)
     this.targetGroup = new THREE.Group()
@@ -572,7 +607,7 @@ export class View {
   private drawScoreboard(game: Game | null) {
     if (!this.scoreboardCanvas || !this.scoreboardTex) return
     const key = game
-      ? `${game.games.A}-${game.games.B}|${game.scoreText().join('-')}|${game.server}|${game.message}`
+      ? `${game.games.A}-${game.games.B}|${game.scoreText().join('-')}|${game.server}|${game.message}|${game.matchPoint() ?? ''}`
       : 'LOBBY'
     if (key === this.lastBoardKey) return
     this.lastBoardKey = key
@@ -638,6 +673,11 @@ export class View {
       g.font = '400 24px "Anton", "Arial Black", sans-serif'
       g.textAlign = 'center'
       g.fillText(game.message.toUpperCase(), cv.width / 2, 202)
+    } else if (game.matchPoint()) {
+      g.fillStyle = '#FF6B57'
+      g.font = '400 24px "Anton", "Arial Black", sans-serif'
+      g.textAlign = 'center'
+      g.fillText('MATCH POINT', cv.width / 2, 202)
     }
 
     this.scoreboardTex.needsUpdate = true
@@ -673,7 +713,7 @@ export class View {
     body.add(fb.group)
     this.scene.add(root)
 
-    const v: PlayerView = { root, body, arm: fb.arm, fallback: fb.group, mixer: null, actions: {}, current: null, label }
+    const v: PlayerView = { root, body, arm: fb.arm, fallback: fb.group, mixer: null, actions: {}, current: null, label, ring, charged: false }
     this.views.set(p.id, v)
 
     Promise.all([
@@ -776,7 +816,7 @@ export class View {
     this.trailPoints = []
   }
 
-  private updateTrail(pos: THREE.Vector3, active: boolean, shotFeedback: string) {
+  private updateTrail(pos: THREE.Vector3, active: boolean, kind: ShotKind, perfect: boolean, isServe: boolean) {
     if (!active) {
       this.trailPoints = []
       this.trailMesh.visible = false
@@ -792,10 +832,26 @@ export class View {
     }
 
     this.trailMesh.visible = true
-    if (shotFeedback.startsWith('PERFETTO')) {
+    let maxWidth = 0.16
+    if (kind === 'super') {
+      this.trailMat.color.setHex(0xff7a1a)
+      this.trailMat.opacity = 0.95
+      maxWidth = 0.34
+    } else if (kind === 'smash') {
+      this.trailMat.color.setHex(0xff6b57)
+      this.trailMat.opacity = 0.9
+      maxWidth = 0.26
+    } else if (kind === 'lob') {
+      this.trailMat.color.setHex(0xb8f246)
+      this.trailMat.opacity = 0.8
+    } else if (kind === 'drop') {
+      this.trailMat.color.setHex(0x6ee2ff)
+      this.trailMat.opacity = 0.8
+    } else if (perfect) {
       this.trailMat.color.setHex(0xffc94d)
       this.trailMat.opacity = 0.88
-    } else if (shotFeedback === 'Servizio!') {
+      maxWidth = 0.24
+    } else if (isServe) {
       this.trailMat.color.setHex(0x4fd5ff)
       this.trailMat.opacity = 0.72
     } else {
@@ -804,7 +860,6 @@ export class View {
     }
 
     const attr = this.trailGeo.getAttribute('position') as THREE.BufferAttribute
-    const maxWidth = shotFeedback.startsWith('PERFETTO') ? 0.24 : 0.16
 
     for (let i = 0; i < TRAIL_LEN; i++) {
       const pt = this.trailPoints[Math.min(i, this.trailPoints.length - 1)]
@@ -902,7 +957,8 @@ export class View {
     this.crowdOutlineMesh.instanceMatrix.needsUpdate = true
   }
 
-  render(game: Game | null, dt: number) {
+  /** `dt` è il tempo di gioco (rallentato nello slow-mo), `realDt` quello reale, usato per lo zoom. */
+  render(game: Game | null, dt: number, realDt = dt) {
     this.clock += dt
     this.updateParticles(dt)
     this.updateCameraShake(dt)
@@ -924,19 +980,61 @@ export class View {
 
       const ballSpeed = Math.hypot(b.vx, b.vy, b.vz)
       const showTrail = (game.phase === 'rally' || game.phase === 'point') && ballSpeed > 1.2
-      this.updateTrail(this.ball.position, showTrail, game.shotFeedback)
+      this.updateTrail(this.ball.position, showTrail, game.lastKind, game.lastPerfect, game.shotFeedback === 'Servizio!')
       this.updateTargetRing(game)
+
+      // palla di fuoco sul super
+      const fire = game.lastKind === 'super' && game.phase === 'rally'
+      ;(this.ballCore.material as THREE.MeshBasicMaterial).color.setHex(fire ? (Math.sin(this.clock * 40) > 0 ? 0xff7a1a : 0xffe047) : 0xffe047)
+      this.ball.scale.setScalar(fire ? 1.25 : 1)
+
+      // stella bonus
+      const pu = game.powerup
+      this.star.visible = !!pu && (pu.ttl > 2 || Math.sin(this.clock * 18) > 0)
+      if (pu) {
+        this.star.position.set(pu.x, 0.05 + Math.sin(this.clock * 3) * 0.04, pu.z)
+        this.star.rotation.z = this.clock * 1.6
+      }
+
+      // zoom sul punto decisivo (slow-mo): inquadra la palla
+      const targetZoom = game.timeScale < 1 ? 1 : 0
+      this.zoom += (targetZoom - this.zoom) * Math.min(1, realDt * 5)
+      if (this.zoom > 0.002) {
+        const look = new THREE.Vector3(0, 0.7, -0.4).lerp(new THREE.Vector3(b.x, Math.max(b.y, 0.5), b.z), 0.55 * this.zoom)
+        const fov = 42 - 8 * this.zoom
+        if (Math.abs(this.camera.fov - fov) > 0.01) {
+          this.camera.fov = fov
+          this.camera.updateProjectionMatrix()
+        }
+        this.camera.lookAt(look)
+        this.zoomActive = true
+      } else if (this.zoomActive) {
+        this.zoomActive = false
+        this.camera.fov = 42
+        this.camera.updateProjectionMatrix()
+        this.camera.lookAt(0, 0.7, -0.4)
+      }
     } else {
       this.ball.position.set(0, 1.2 + Math.sin(this.clock * 2) * 0.3, 0)
       this.ballShadow.position.set(0, 0.02, 0)
-      this.updateTrail(this.ball.position, false, '')
+      this.updateTrail(this.ball.position, false, 'normal', false, false)
       this.targetGroup.visible = false
+      this.star.visible = false
+      this.ball.scale.setScalar(1)
+      ;(this.ballCore.material as THREE.MeshBasicMaterial).color.setHex(0xffe047)
     }
     this.renderer.render(this.scene, this.camera)
   }
 
   private updatePlayer(v: PlayerView, p: GPlayer) {
     v.root.position.set(p.x, 0, p.z)
+    const charged = p.charge >= 1
+    if (charged !== v.charged) {
+      v.charged = charged
+      ;(v.ring.material as THREE.MeshBasicMaterial).color.setHex(charged ? 0xffe047 : TEAM_COLOR[p.team])
+      if (!charged) v.ring.scale.setScalar(1)
+    }
+    if (charged) v.ring.scale.setScalar(1 + Math.abs(Math.sin(this.clock * 8)) * 0.18)
     v.body.rotation.y = p.team === 'A' ? Math.PI : 0
 
     // Isteresi sull'animazione: entra in corsa sopra 1.1 m/s, esce sotto 0.45 m/s

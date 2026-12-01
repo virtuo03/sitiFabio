@@ -1,5 +1,5 @@
 import { CHARACTERS, getChar } from '../characters'
-import { openRoom, playerId, type Roster, type StateMsg } from '../net'
+import { CPU_LEVELS, openRoom, playerId, type Difficulty, type Roster, type ShotKind, type StateMsg } from '../net'
 
 export function startController(root: HTMLElement, code: string) {
   const id = playerId()
@@ -102,6 +102,7 @@ export function startController(root: HTMLElement, code: string) {
   function renderLobby() {
     padCleanup?.()
     padCleanup = null
+    padRefresh = null
     const me = roster.players.find((p) => p.id === id)
     const full = !me && roster.players.length >= 4
     const rows = roster.players
@@ -118,6 +119,10 @@ export function startController(root: HTMLElement, code: string) {
         </div>
         <ul class="roster-list">${rows}</ul>
         ${full ? '<p class="small err">La stanza è piena: guardi la partita.</p>' : ''}
+        <div class="cpu-pick" id="cpuPick" role="group" aria-label="Difficoltà CPU">
+          <span>CPU</span>
+          ${CPU_LEVELS.map((l) => `<button type="button" data-level="${l.id}" class="${(roster.cpu ?? 'normal') === l.id ? 'sel' : ''}" ${me?.leader ? '' : 'disabled'}>${l.label}</button>`).join('')}
+        </div>
         ${
           me?.leader
             ? '<button id="start" class="btn full">Avvia partita</button><p class="small">Sei il primo: avvia quando siete tutti.</p>'
@@ -125,10 +130,14 @@ export function startController(root: HTMLElement, code: string) {
         }
       </div>`
     root.querySelector('#start')?.addEventListener('click', () => send('start', { id }))
+    root.querySelectorAll<HTMLElement>('#cpuPick button').forEach((b) =>
+      b.addEventListener('click', () => send('cpu', { id, level: b.dataset.level as Difficulty })),
+    )
   }
 
   // ── Schermata 3: controller calcio-tennis ───────────────
   let padCleanup: (() => void) | null = null
+  let padRefresh: ((charge: number) => void) | null = null
 
   function renderPad(team: 'A' | 'B') {
     if (root.querySelector('.pad')) return updatePadInfo()
@@ -144,7 +153,12 @@ export function startController(root: HTMLElement, code: string) {
         <div class="zone swing" id="swing">
           <b>CALCIA</b>
           <span class="meter" id="meter"></span>
-          <span class="hint" id="swingHint">Fai un gesto rapido con il telefono per colpire,<br />oppure tocca / trascina qui</span>
+          <span class="hint" id="swingHint">Fai un gesto rapido con il telefono per colpire,<br />oppure tocca / trascina qui<br />(su = pallonetto, giù = smorzata)</span>
+        </div>
+        <div class="pad-shots" id="shots">
+          <button type="button" class="shotbtn" data-shot="lob"><b>🌈</b><span>Pallonetto</span></button>
+          <button type="button" class="shotbtn super" data-shot="super" disabled><i class="fill" id="superFill"></i><b>⚡</b><span id="superLabel">Super 0%</span></button>
+          <button type="button" class="shotbtn" data-shot="drop"><b>🪶</b><span>Smorzata</span></button>
         </div>
       </div>`
     padCleanup = setupPad()
@@ -153,6 +167,7 @@ export function startController(root: HTMLElement, code: string) {
 
   function updatePadInfo() {
     if (!state) return
+    padRefresh?.(state.charge?.[id] ?? 0)
     const sc = root.querySelector('#pscore')
     const msg = root.querySelector<HTMLElement>('#pmsg')
     if (sc) sc.textContent = `Game ${state.games[0]}–${state.games[1]} · ${state.pts[0]}–${state.pts[1]}`
@@ -178,6 +193,40 @@ export function startController(root: HTMLElement, code: string) {
     const swingHint = root.querySelector<HTMLElement>('#swingHint')!
     const meter = root.querySelector<HTMLElement>('#meter')!
     let lastMeter = 0
+
+    // Colpo "armato": il prossimo swing sarà quel colpo, poi si torna al normale.
+    const shotsEl = root.querySelector<HTMLElement>('#shots')!
+    const superBtn = shotsEl.querySelector<HTMLButtonElement>('[data-shot="super"]')!
+    const superFill = root.querySelector<HTMLElement>('#superFill')!
+    const superLabel = root.querySelector<HTMLElement>('#superLabel')!
+    let armed: ShotKind = 'normal'
+    let charge = 0
+    const paintArmed = () => {
+      shotsEl.querySelectorAll<HTMLElement>('.shotbtn').forEach((b) => b.classList.toggle('armed', b.dataset.shot === armed))
+    }
+    padRefresh = (c: number) => {
+      const wasReady = charge >= 1
+      charge = c
+      const pct = Math.round(Math.min(1, c) * 100)
+      superFill.style.height = `${pct}%`
+      superLabel.textContent = pct >= 100 ? 'SUPER!' : `Super ${pct}%`
+      superBtn.disabled = pct < 100
+      superBtn.classList.toggle('ready', pct >= 100)
+      if (pct >= 100 && !wasReady) navigator.vibrate?.([30, 40, 30])
+      if (pct < 100 && armed === 'super') {
+        armed = 'normal'
+        paintArmed()
+      }
+    }
+    padRefresh(state?.charge?.[id] ?? 0)
+    shotsEl.querySelectorAll<HTMLButtonElement>('.shotbtn').forEach((b) =>
+      b.addEventListener('click', () => {
+        const k = b.dataset.shot as ShotKind
+        if (k === 'super' && charge < 1) return
+        armed = armed === k ? 'normal' : k
+        paintArmed()
+      }),
+    )
 
     const SWING_START = 7.5
     const WINDOW_MS = 110
@@ -216,9 +265,13 @@ export function startController(root: HTMLElement, code: string) {
       else calibrateBtn.textContent = directionCalibrated ? '🎯 Ricalibra direzione' : '🎯 Calibra direzione'
     }
 
-    const doSwing = (power: number, aim: number) => {
+    const doSwing = (power: number, aim: number, gesture?: ShotKind) => {
       lastShot = performance.now()
-      send('swing', { id, power, aim })
+      // il colpo armato con i pulsanti vince; altrimenti conta il gesto (swipe su/giù)
+      const shot: ShotKind = armed !== 'normal' ? armed : gesture ?? 'normal'
+      armed = 'normal'
+      paintArmed()
+      send('swing', { id, power, aim, shot })
       navigator.vibrate?.(40)
       swing.classList.add('hit')
       setTimeout(() => swing.classList.remove('hit'), 180)
@@ -289,9 +342,12 @@ export function startController(root: HTMLElement, code: string) {
       if (dist < 25) return doSwing(0.7, 0)
       const speed = dist / dt
       const aim = clampAim(dx / 130)
+      // swipe nettamente verticale: su = pallonetto, giù = smorzata
+      const vertical = Math.abs(dy) > 70 && Math.abs(dy) > Math.abs(dx) * 1.3
+      const gesture: ShotKind | undefined = vertical ? (dy < 0 ? 'lob' : 'drop') : undefined
       const sideLabel = aim < -0.22 ? '⬅️ Sinistra' : aim > 0.22 ? '➡️ Destra' : '⬆️ Centrale'
-      swingHint.textContent = `Ultimo colpo: ${sideLabel} (${aim.toFixed(2)})`
-      doSwing(Math.min(1, 0.45 + speed * 0.6), aim)
+      swingHint.textContent = `Ultimo colpo: ${gesture === 'lob' ? '🌈 Pallonetto' : gesture === 'drop' ? '🪶 Smorzata' : sideLabel} (${aim.toFixed(2)})`
+      doSwing(Math.min(1, 0.45 + speed * 0.6), vertical ? 0 : aim, gesture)
     })
 
     const onMotion = (e: DeviceMotionEvent) => {
@@ -415,6 +471,7 @@ export function startController(root: HTMLElement, code: string) {
 
     return () => {
       removeEventListener('devicemotion', onMotion)
+      padRefresh = null
     }
   }
 

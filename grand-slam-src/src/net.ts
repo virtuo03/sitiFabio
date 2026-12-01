@@ -11,6 +11,18 @@ export const supabase = createClient(url ?? 'http://invalid.local', key ?? 'miss
 
 export type Team = 'A' | 'B'
 
+/** Tipi di colpo. 'smash' è deciso dall'host (palla alta + buon tempismo), non si può richiedere dal telefono. */
+export type ShotKind = 'normal' | 'lob' | 'drop' | 'smash' | 'super'
+
+/** Livello della CPU. */
+export type Difficulty = 'easy' | 'normal' | 'pro'
+
+export const CPU_LEVELS: { id: Difficulty; label: string }[] = [
+  { id: 'easy', label: 'Facile' },
+  { id: 'normal', label: 'Normale' },
+  { id: 'pro', label: 'Pro' },
+]
+
 export interface PlayerInfo {
   id: string
   name: string
@@ -26,6 +38,7 @@ export interface RosterPlayer extends PlayerInfo {
 export interface Roster {
   phase: 'lobby' | 'playing'
   players: RosterPlayer[]
+  cpu?: Difficulty
 }
 
 export interface StateMsg {
@@ -37,6 +50,9 @@ export interface StateMsg {
   message: string
   lastShotBy?: string
   shotFeedback?: string
+  /** Carica del super tiro per ogni giocatore (0..1). */
+  charge?: Record<string, number>
+  matchPoint?: Team | null
 }
 
 export function openRoom(code: string, presenceKey: string) {

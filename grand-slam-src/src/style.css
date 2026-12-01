@@ -879,3 +879,235 @@ body::before {
     animation: none;
   }
 }
+/* ── SELETTORE CPU (lobby TV e telefono) ───────────────── */
+.cpu-pick {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0.2rem 0 0.8rem;
+}
+
+.cpu-pick span {
+  font-weight: 700;
+  font-size: 0.8rem;
+  color: var(--ink-muted);
+  margin-right: 0.2rem;
+}
+
+.cpu-pick button {
+  flex: 1;
+  font: inherit;
+  font-weight: 700;
+  font-size: 0.85rem;
+  padding: 0.5rem 0.6rem;
+  border-radius: 12px;
+  border: var(--border);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 2px 2px 0 var(--ink);
+  cursor: pointer;
+}
+
+.cpu-pick button.sel {
+  background: var(--ball);
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 var(--ink);
+}
+
+.cpu-pick button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.cpu-pick button.sel:disabled {
+  opacity: 1;
+}
+
+/* ── PAD: COLPI SPECIALI ───────────────────────────────── */
+.pad-shots {
+  display: grid;
+  grid-template-columns: 1fr 1.25fr 1fr;
+  gap: 0.6rem;
+}
+
+.shotbtn {
+  position: relative;
+  overflow: hidden;
+  font: inherit;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  gap: 0.1rem;
+  padding: 0.55rem 0.3rem;
+  min-height: 4.2rem;
+  border-radius: 16px;
+  border: var(--border);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 4px 0 var(--ink);
+  touch-action: manipulation;
+}
+
+.shotbtn b {
+  font-size: 1.5rem;
+  line-height: 1;
+  position: relative;
+}
+
+.shotbtn span {
+  font-size: 0.72rem;
+  position: relative;
+}
+
+.shotbtn:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 var(--ink);
+}
+
+.shotbtn.armed {
+  background: var(--blue);
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 var(--ink);
+}
+
+.shotbtn.super {
+  background: var(--surface-alt);
+}
+
+.shotbtn.super:disabled {
+  opacity: 1;
+}
+
+.shotbtn .fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 0;
+  background: var(--clay);
+  transition: height 0.35s ease;
+}
+
+.shotbtn.super.ready {
+  animation: superPulse 0.9s ease-in-out infinite;
+}
+
+.shotbtn.super.armed {
+  background: #ff7a1a;
+  animation: none;
+}
+
+@keyframes superPulse {
+  50% {
+    transform: translateY(-3px);
+    box-shadow: 0 7px 0 var(--ink);
+  }
+}
+
+/* ── HUD TV: barre super, match point, slow-mo ─────────── */
+.sups {
+  display: grid;
+  gap: 0.3rem;
+  padding-top: 0.15rem;
+}
+
+.sup {
+  display: grid;
+  grid-template-columns: 5.5rem 1fr;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+
+.sup em {
+  font-style: normal;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sup i {
+  display: block;
+  height: 9px;
+  border: 1.5px solid var(--ink);
+  border-radius: 99px;
+  background: var(--bg);
+  overflow: hidden;
+}
+
+.sup u {
+  display: block;
+  height: 100%;
+  background: var(--blue);
+  transition: width 0.3s ease;
+}
+
+.sup.b u {
+  background: var(--red);
+}
+
+.sup.ready em {
+  color: var(--ink);
+}
+
+.sup.ready u {
+  background: #ff7a1a;
+}
+
+.mp-tag {
+  position: absolute;
+  top: 1.2rem;
+  left: 50%;
+  transform: translateX(-50%) rotate(-1.5deg);
+  font-family: var(--display);
+  font-size: 1.5rem;
+  letter-spacing: 0.04em;
+  color: var(--ink);
+  background: var(--red);
+  border: 3px solid var(--ink);
+  border-radius: 14px;
+  padding: 0.2em 0.7em;
+  box-shadow: 5px 5px 0 var(--ink);
+  animation: mpBlink 1s steps(2, jump-none) infinite;
+}
+
+@keyframes mpBlink {
+  50% {
+    background: var(--clay);
+  }
+}
+
+/* slow-mo sul punto decisivo: barre da cinema */
+#hud::before,
+#hud::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+  background: var(--ink);
+  transition: height 0.35s ease;
+  z-index: -1;
+}
+
+#hud::before {
+  top: 0;
+}
+
+#hud::after {
+  bottom: 0;
+}
+
+#hud.slowmo::before,
+#hud.slowmo::after {
+  height: 9vh;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shotbtn.super.ready,
+  .mp-tag {
+    animation: none;
+  }
+}

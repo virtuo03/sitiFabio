@@ -1,4 +1,4 @@
-export type SoundName = 'kick' | 'bounce' | 'net' | 'point' | 'win'
+export type SoundName = 'kick' | 'bounce' | 'net' | 'point' | 'win' | 'smash' | 'super' | 'star'
 
 const SOUND_FILES: Record<SoundName, string> = {
   kick: `${import.meta.env.BASE_URL}sounds/kick.mp3`,
@@ -6,6 +6,9 @@ const SOUND_FILES: Record<SoundName, string> = {
   net: `${import.meta.env.BASE_URL}sounds/net.mp3`,
   point: `${import.meta.env.BASE_URL}sounds/point.mp3`,
   win: `${import.meta.env.BASE_URL}sounds/win.mp3`,
+  smash: `${import.meta.env.BASE_URL}sounds/smash.mp3`,
+  super: `${import.meta.env.BASE_URL}sounds/super.mp3`,
+  star: `${import.meta.env.BASE_URL}sounds/star.mp3`,
 }
 
 const BGM_URL = `${import.meta.env.BASE_URL}sounds/bgm.mp3`
@@ -217,6 +220,42 @@ class SoundEngine {
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28)
       osc.start(now)
       osc.stop(now + 0.29)
+    } else if (name === 'smash') {
+      osc.type = 'sawtooth'
+      osc.frequency.setValueAtTime(260, now)
+      osc.frequency.exponentialRampToValueAtTime(45, now + 0.2)
+      gain.gain.setValueAtTime(vol * 0.6, now)
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22)
+      osc.start(now)
+      osc.stop(now + 0.23)
+    } else if (name === 'super') {
+      osc.type = 'square'
+      osc.frequency.setValueAtTime(180, now)
+      osc.frequency.exponentialRampToValueAtTime(1400, now + 0.22)
+      gain.gain.setValueAtTime(vol * 0.28, now)
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.34)
+      osc.start(now)
+      osc.stop(now + 0.35)
+      const boom = ctx.createOscillator()
+      const bg = ctx.createGain()
+      boom.type = 'sine'
+      boom.frequency.setValueAtTime(110, now)
+      boom.frequency.exponentialRampToValueAtTime(38, now + 0.3)
+      bg.gain.setValueAtTime(vol * 0.7, now)
+      bg.gain.exponentialRampToValueAtTime(0.001, now + 0.32)
+      boom.connect(bg)
+      bg.connect(ctx.destination)
+      boom.start(now)
+      boom.stop(now + 0.33)
+    } else if (name === 'star') {
+      osc.type = 'triangle'
+      osc.frequency.setValueAtTime(880, now)
+      osc.frequency.setValueAtTime(1174.66, now + 0.07)
+      osc.frequency.setValueAtTime(1567.98, now + 0.14)
+      gain.gain.setValueAtTime(vol * 0.4, now)
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3)
+      osc.start(now)
+      osc.stop(now + 0.31)
     } else if (name === 'win') {
       osc.type = 'triangle'
       osc.frequency.setValueAtTime(523.25, now)

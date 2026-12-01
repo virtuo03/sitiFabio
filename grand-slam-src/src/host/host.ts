@@ -1,6 +1,6 @@
 import QRCode from 'qrcode'
 import { getChar } from '../characters'
-import { makeCode, openRoom, type PlayerInfo, type Roster, type RosterPlayer, type Team } from '../net'
+import { CPU_LEVELS, makeCode, openRoom, type Difficulty, type PlayerInfo, type Roster, type RosterPlayer, type ShotKind, type Team } from '../net'
 import { Game } from './game'
 import { View } from './render'
 import { sound } from './sound'
@@ -20,7 +20,9 @@ export function startHost(root: HTMLElement) {
         <div class="brow a"><span class="tn" id="nA"></span><b id="gA">0</b><b id="pA">0</b></div>
         <div class="brow b"><span class="tn" id="nB"></span><b id="gB">0</b><b id="pB">0</b></div>
         <div class="bleg"><span></span><span>game</span><span>punti</span></div>
+        <div class="sups" id="sups"></div>
       </div>
+      <div id="mpTag" class="mp-tag hidden">MATCH POINT</div>
       <div id="banner" class="banner hidden"></div>
     </div>
     <div id="lobby" class="lobby">
@@ -44,6 +46,10 @@ export function startHost(root: HTMLElement) {
           <div class="roster">
             <h2>Giocatori in campo</h2>
             <ul id="roster"></ul>
+            <div class="cpu-pick" id="cpuPick" role="group" aria-label="Difficoltà CPU">
+              <span>CPU</span>
+              ${CPU_LEVELS.map((l) => `<button type="button" data-level="${l.id}">${l.label}</button>`).join('')}
+            </div>
             <button id="startBtn" class="btn full">Avvia partita</button>
             <p class="small" id="hint">Con un solo giocatore affronti la CPU.</p>
           </div>
@@ -79,6 +85,8 @@ export function startHost(root: HTMLElement) {
   addEventListener('pointerdown', unlockAndPlayMusic, { once: true })
   addEventListener('keydown', unlockAndPlayMusic, { once: true })
 
+  const savedCpu = localStorage.getItem('gs-cpu')
+  let cpu: Difficulty = CPU_LEVELS.some((l) => l.id === savedCpu) ? (savedCpu as Difficulty) : 'normal'
   let phase: 'lobby' | 'playing' = 'lobby'
   let roster: RosterPlayer[] = []
   let game: Game | null = null
@@ -100,7 +108,7 @@ export function startHost(root: HTMLElement) {
   }
 
   function sendRoster() {
-    const payload: Roster = { phase, players: roster }
+    const payload: Roster = { phase, players: roster, cpu }
     channel.send({ type: 'broadcast', event: 'roster', payload })
     if (game) channel.send({ type: 'broadcast', event: 'state', payload: game.stateMsg() })
   }
@@ -132,7 +140,10 @@ export function startHost(root: HTMLElement) {
       sendRoster()
     })
     .on('broadcast', { event: 'move' }, ({ payload }) => game?.setInput(payload.id, payload.x, payload.y))
-    .on('broadcast', { event: 'swing' }, ({ payload }) => game?.swing(payload.id, payload.aim, payload.power))
+    .on('broadcast', { event: 'swing' }, ({ payload }) => game?.swing(payload.id, payload.aim, payload.power, payload.shot as ShotKind))
+    .on('broadcast', { event: 'cpu' }, ({ payload }) => {
+      if (phase === 'lobby' && roster[0]?.id === payload.id) setCpu(payload.level)
+    })
     .on('broadcast', { event: 'start' }, ({ payload }) => {
       if (phase === 'lobby' && roster[0]?.id === payload.id) start()
     })
@@ -140,21 +151,51 @@ export function startHost(root: HTMLElement) {
       if (status === 'SUBSCRIBED') await channel.track({ host: true })
     })
 
+  function drawCpu() {
+    root.querySelectorAll<HTMLElement>('#cpuPick button').forEach((b) => b.classList.toggle('sel', b.dataset.level === cpu))
+  }
+
+  function setCpu(level: Difficulty) {
+    if (!CPU_LEVELS.some((l) => l.id === level) || level === cpu) return
+    cpu = level
+    localStorage.setItem('gs-cpu', cpu)
+    drawCpu()
+    sendRoster()
+  }
+
+  root.querySelectorAll<HTMLElement>('#cpuPick button').forEach((b) =>
+    b.addEventListener('click', () => setCpu(b.dataset.level as Difficulty)),
+  )
+  drawCpu()
+
   function start() {
     void sound.init()
     sound.startMusic()
     phase = 'playing'
     view.clearPlayers()
-    game = new Game(roster.map((p) => ({ id: p.id, name: p.name, character: p.character, team: p.team })))
+    game = new Game(roster.map((p) => ({ id: p.id, name: p.name, character: p.character, team: p.team })), cpu)
     game.players.forEach((p) => view.addPlayer(p))
     game.onSwing = () => sound.play('kick', 0.9)
     game.onHit = (ev) => {
-      if (ev.perfect) {
+      if (ev.kind === 'super') {
+        sound.play('super', 1)
+        view.triggerShake(0.55, 0.2)
+        view.spawnParticles(ev.x, ev.y, ev.z, 0xff7a1a, 26, 8)
+        view.spawnParticles(ev.x, ev.y, ev.z, 0xffe047, 14, 5)
+      } else if (ev.kind === 'smash') {
+        sound.play('smash', 1)
+        view.triggerShake(0.4, 0.18)
+        view.spawnParticles(ev.x, ev.y, ev.z, 0xff6b57, 20, 7)
+      } else if (ev.perfect) {
         view.triggerShake(0.32, 0.18)
         view.spawnParticles(ev.x, ev.y, ev.z, 0xffc94d, 18, 6.2)
       } else {
         view.spawnParticles(ev.x, ev.y, ev.z, 0xffffff, 8, 3.4)
       }
+    }
+    game.onStar = (x, z) => {
+      sound.play('star', 0.9)
+      view.spawnParticles(x, 0.3, z, 0xffe047, 22, 5)
     }
     game.onBounce = (x, z, speed) => {
       sound.play('bounce', 0.65)
@@ -198,6 +239,13 @@ export function startHost(root: HTMLElement) {
     $('pB').textContent = pb
     $('hud').querySelector('.a')!.classList.toggle('serving', game.server === 'A')
     $('hud').querySelector('.b')!.classList.toggle('serving', game.server === 'B')
+    $('sups').innerHTML = game.players
+      .map((p) => {
+        const c = Math.round(Math.min(1, p.charge) * 100)
+        return `<span class="sup ${p.team === 'A' ? 'a' : 'b'}${c >= 100 ? ' ready' : ''}"><em>${escapeHtml(p.name)}${c >= 100 ? ' ⚡' : ''}</em><i><u style="width:${c}%"></u></i></span>`
+      })
+      .join('')
+    $('mpTag').classList.toggle('hidden', game.matchPoint() === null)
     const banner = $('banner')
     banner.textContent = game.message
     banner.classList.toggle('hidden', !game.message)
@@ -212,6 +260,7 @@ export function startHost(root: HTMLElement) {
 
   navigator.wakeLock?.request('screen').catch(() => { })
 
+  const hudEl = $('hud')
   let last = performance.now()
   const frame = (t: number) => {
     const dt = Math.min(0.05, (t - last) / 1000)
@@ -220,7 +269,9 @@ export function startHost(root: HTMLElement) {
       game.update(dt)
       if (game.finished) backToLobby()
     }
-    view.render(phase === 'playing' ? game : null, dt)
+    const slow = phase === 'playing' && game ? game.timeScale : 1
+    hudEl.classList.toggle('slowmo', slow < 1)
+    view.render(phase === 'playing' ? game : null, dt * slow, dt)
     requestAnimationFrame(frame)
   }
   requestAnimationFrame(frame)

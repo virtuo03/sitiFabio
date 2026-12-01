@@ -1,0 +1,217 @@
+/* ── LOBBY A 3 COLONNE: QR + ROSTER + TUTORIAL ANIMATO ─── */
+.lobby-card {
+  width: min(76rem, 100%);
+}
+
+.lobby-main {
+  grid-template-columns: 15.5rem 1fr 18.5rem;
+  gap: 1.6rem;
+  align-items: stretch;
+}
+
+@media (max-width: 980px) {
+  .lobby-main {
+    grid-template-columns: 1fr;
+    gap: 1.4rem;
+  }
+}
+
+.lobby-options {
+  display: grid;
+  gap: 0.45rem;
+  margin-bottom: 0.85rem;
+}
+
+.lobby-options .cpu-pick {
+  margin: 0;
+}
+
+.cpu-pick span {
+  min-width: 3.1rem;
+}
+
+.cpu-pick button small {
+  display: block;
+  font-size: 0.66rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+  margin-top: 1px;
+}
+
+/* Box Tutorial Visivo Animato */
+.tut-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 1.15rem;
+  border-radius: 22px;
+  background: var(--surface-alt);
+  border: var(--border);
+  box-shadow: var(--shadow-hard);
+}
+
+.tut-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.tut-badge {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  padding: 0.22rem 0.6rem;
+  border-radius: 999px;
+  background: var(--clay);
+  border: 1.5px solid var(--ink);
+}
+
+.tut-dots {
+  display: flex;
+  gap: 0.32rem;
+}
+
+.tut-dot {
+  width: 10px;
+  height: 10px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1.5px solid var(--ink);
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.tut-dot.active {
+  background: var(--ball);
+  transform: scale(1.2);
+}
+
+.tut-stage {
+  position: relative;
+  height: 7.4rem;
+  margin: 0.7rem 0;
+  border-radius: 16px;
+  border: 2px solid var(--ink);
+  background: linear-gradient(180deg, #dff5ff 0%, #b8f246 76%, #9ad62d 76%);
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+}
+
+.tut-phone {
+  width: 38px;
+  height: 66px;
+  border-radius: 9px;
+  border: 2.5px solid var(--ink);
+  background: var(--surface);
+  box-shadow: 3px 3px 0 var(--ink);
+  padding: 5px;
+  transform-origin: bottom center;
+}
+
+.tut-screen {
+  width: 100%;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--clay);
+  border: 1.5px solid var(--ink);
+}
+
+.tut-ball {
+  position: absolute;
+  right: 1.3rem;
+  top: 1.1rem;
+  font-size: 1.35rem;
+}
+
+/* Animazioni delle 4 mosse */
+.tut-phone.anim-normal {
+  animation: tutSwingNormal 1.5s ease-in-out infinite;
+}
+.tut-ball.ball-normal {
+  animation: tutBallNormal 1.5s ease-in-out infinite;
+}
+
+.tut-phone.anim-lob {
+  animation: tutSwingLob 1.6s ease-in-out infinite;
+}
+.tut-phone.anim-lob .tut-screen {
+  background: var(--blue);
+}
+.tut-ball.ball-lob {
+  animation: tutBallLob 1.6s ease-in-out infinite;
+}
+
+.tut-phone.anim-drop {
+  animation: tutSwingDrop 1.6s ease-in-out infinite;
+}
+.tut-phone.anim-drop .tut-screen {
+  background: var(--ball);
+}
+.tut-ball.ball-drop {
+  animation: tutBallDrop 1.6s ease-in-out infinite;
+}
+
+.tut-phone.anim-super {
+  animation: tutSwingSuper 1.2s ease-in-out infinite;
+}
+.tut-phone.anim-super .tut-screen {
+  background: #ff7a1a;
+}
+.tut-ball.ball-super {
+  animation: tutBallSuper 1.2s ease-in-out infinite;
+}
+
+@keyframes tutSwingNormal {
+  0%, 100% { transform: translateX(-16px) rotate(-18deg); }
+  50% { transform: translateX(18px) rotate(22deg); }
+}
+@keyframes tutBallNormal {
+  0%, 100% { transform: translate(0, 12px); }
+  50% { transform: translate(18px, -6px) scale(1.1); }
+}
+
+@keyframes tutSwingLob {
+  0%, 100% { transform: translateY(12px) rotate(12deg); }
+  55% { transform: translateY(-10px) rotate(-35deg); }
+}
+@keyframes tutBallLob {
+  0%, 100% { transform: translate(-8px, 24px); }
+  55% { transform: translate(12px, -22px); }
+}
+
+@keyframes tutSwingDrop {
+  0%, 100% { transform: translateX(-6px) rotate(-5deg); }
+  45% { transform: translateX(5px) rotate(6deg); }
+}
+@keyframes tutBallDrop {
+  0%, 100% { transform: translate(-4px, 6px); }
+  45% { transform: translate(4px, 26px); }
+}
+
+@keyframes tutSwingSuper {
+  0%, 100% { transform: translateX(-22px) rotate(-26deg) scale(1.06); }
+  45% { transform: translateX(24px) rotate(30deg) scale(1.14); }
+}
+@keyframes tutBallSuper {
+  0%, 100% { transform: translate(-6px, 8px) scale(1); }
+  45% { transform: translate(24px, -12px) scale(1.35); }
+}
+
+.tut-title {
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: 1.35rem;
+  margin: 0 0 0.25rem;
+  letter-spacing: 0.02em;
+  color: var(--ink);
+}
+
+.tut-desc {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.35;
+  color: var(--ink-muted);
+}
+

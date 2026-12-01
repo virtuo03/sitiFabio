@@ -1,4 +1,4 @@
-import './style.css'
+import './styles/style.css'
 import { hasSupabase } from './net'
 import { startHost } from './host/host'
 import { startController } from './play/controller'

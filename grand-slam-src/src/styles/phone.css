@@ -1,0 +1,231 @@
+/* ── TELEFONO / LANDING & JOIN ─────────────────────────── */
+.phone {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  padding:
+    calc(1.1rem + env(safe-area-inset-top)) 1.1rem calc(1.6rem + env(safe-area-inset-bottom));
+  max-width: 480px;
+  margin: 0 auto;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.landing {
+  display: grid;
+  align-content: center;
+  gap: 1rem;
+  text-align: center;
+  min-height: 100%;
+}
+
+.subtitle {
+  margin: 0 auto 0.25rem;
+  max-width: 30ch;
+  font-size: 0.98rem;
+  color: var(--ink-muted);
+  line-height: 1.4;
+}
+
+.card-box {
+  padding: 1.25rem;
+  border-radius: 22px;
+  background: var(--surface);
+  border: var(--border);
+  box-shadow: var(--shadow-hard-lg);
+  display: grid;
+  gap: 0.85rem;
+}
+
+.card-label {
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.joinform {
+  display: flex;
+  gap: 0.65rem;
+  justify-content: center;
+}
+
+.joinform input,
+.field input {
+  font: inherit;
+  font-weight: 700;
+  font-size: 1.15rem;
+  padding: 0.65rem 0.9rem;
+  border-radius: 12px;
+  border: var(--border);
+  background: var(--bg);
+  color: var(--ink);
+  width: 100%;
+  outline: none;
+  transition: background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.joinform input:focus,
+.field input:focus {
+  background: var(--surface);
+  box-shadow: 3px 3px 0px var(--ink);
+}
+
+.joinform input {
+  width: 9.2rem;
+  font-size: 1.45rem;
+  text-align: center;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  font-family: var(--display);
+  font-weight: 400;
+}
+
+.divider {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  color: var(--ink-muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+
+.divider::before,
+.divider::after {
+  content: '';
+  flex: 1;
+  height: 2px;
+  background: var(--ink);
+}
+
+.join {
+  display: grid;
+  gap: 0.75rem;
+  align-content: start;
+}
+
+.room-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0.9rem;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1.5px solid var(--ink);
+  box-shadow: 2px 2px 0px var(--ink);
+  font-size: 0.85rem;
+  width: fit-content;
+}
+
+.room-badge b {
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: 1.05rem;
+  color: var(--ink);
+  background: var(--ball);
+  padding: 0 0.4rem;
+  border-radius: 6px;
+  letter-spacing: 0.14em;
+}
+
+.field {
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--ink);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.chars {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+}
+
+.char {
+  text-align: left;
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.7rem 0.8rem;
+  border-radius: 16px;
+  border: var(--border);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+  box-shadow: 3px 3px 0px var(--ink);
+  transition: transform 0.12s ease, background-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.char:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0px var(--ink);
+}
+
+.char.sel {
+  background: var(--ball);
+  transform: translate(-2px, -2px);
+  box-shadow: 5px 5px 0px var(--ink);
+}
+
+.char b {
+  font-family: var(--display);
+  font-weight: 400;
+  text-transform: uppercase;
+  font-size: 1.15rem;
+  margin-top: 0.15rem;
+}
+
+.char small {
+  color: var(--ink-muted);
+  font-size: 0.74rem;
+  line-height: 1.2;
+  min-height: 1.8em;
+}
+
+.char.sel small {
+  color: var(--ink);
+}
+
+.stats {
+  display: grid;
+  gap: 4px;
+  margin-top: 0.3rem;
+  padding-top: 0.4rem;
+  border-top: 1.5px solid var(--ink);
+}
+
+.bar {
+  display: grid;
+  grid-template-columns: 4.2rem 1fr;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.66rem;
+  font-weight: 700;
+}
+
+.bar em {
+  font-style: normal;
+  color: var(--ink);
+}
+
+.bar i {
+  height: 7px;
+  border-radius: 999px;
+  background: var(--bg);
+  border: 1.5px solid var(--ink);
+  overflow: hidden;
+}
+
+.bar u {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--ink);
+}
+

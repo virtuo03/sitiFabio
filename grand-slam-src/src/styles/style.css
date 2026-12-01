@@ -1,0 +1,17 @@
+/*
+ * CSS principale del progetto Grand Slam Party.
+ * L'ordine degli import è intenzionale: i file successivi
+ * possono sovrascrivere gli stili definiti in quelli precedenti.
+ */
+@import './variables.css';
+@import './base.css';
+@import './components.css';
+
+@import './host.css';
+@import './phone.css';
+@import './controller.css';
+@import './lobby.css';
+@import './summary.css';
+
+/* Deve restare per ultimo: contiene le correzioni definitive del QR. */
+@import './qr-code.css';

@@ -1,0 +1,45 @@
+/* =========================================================
+   FIX QR CODE - LOBBY A 3 COLONNE
+   Mantiene la colonna QR sufficientemente larga e impedisce
+   al canvas di uscire dal proprio contenitore.
+   ========================================================= */
+
+.lobby-main {
+  grid-template-columns: minmax(0, 17rem) minmax(0, 1fr) minmax(0, 18.5rem);
+  gap: 1.6rem;
+  align-items: stretch;
+}
+
+.qr-block {
+  width: 100%;
+  min-width: 0;
+  text-align: center;
+}
+
+.qr-wrap {
+  display: inline-block;
+  max-width: 100%;
+}
+
+.qr-block canvas {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+  image-rendering: pixelated;
+}
+
+@media (max-width: 980px) {
+  .lobby-main {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.4rem;
+  }
+
+  .qr-block {
+    width: 100%;
+  }
+
+  .qr-wrap {
+    max-width: 100%;
+  }
+}

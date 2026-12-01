@@ -1,0 +1,90 @@
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background-color: var(--bg);
+  color: var(--ink);
+  font-family: var(--body);
+  font-weight: 600;
+  overflow: hidden;
+}
+
+body::before {
+  content: '';
+  position: fixed;
+  inset: 12px;
+  border: 2px solid rgba(17, 17, 17, 0.14);
+  border-radius: 24px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.hidden {
+  display: none !important;
+}
+
+.small {
+  font-size: 0.88rem;
+  color: var(--ink-muted);
+  margin: 0.5rem 0 0;
+  line-height: 1.4;
+}
+
+.err {
+  color: #D92B14;
+  font-weight: 700;
+}
+
+/* Tipografia & Badge */
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-family: var(--body);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 0.35rem 0.85rem;
+  border-radius: 999px;
+  background: var(--ball);
+  border: 1.5px solid var(--ink);
+  color: var(--ink);
+  margin: 0 auto 0.6rem;
+}
+
+.logo {
+  font-family: var(--display);
+  font-weight: 400;
+  text-transform: uppercase;
+  line-height: 0.96;
+  font-size: clamp(2.5rem, 6.5vw, 4.4rem);
+  margin: 0 0 0.6rem;
+  letter-spacing: 0.01em;
+  color: var(--ink);
+}
+
+.logo span {
+  display: inline-block;
+  background: var(--clay);
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  padding: 0.04em 0.24em;
+  margin-top: 0.15em;
+  box-shadow: 4px 4px 0px var(--ink);
+}
+
+.small-logo {
+  font-size: clamp(1.7rem, 4.5vw, 2.3rem);
+  margin-bottom: 0.25rem;
+}
+

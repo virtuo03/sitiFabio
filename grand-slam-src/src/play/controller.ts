@@ -1,5 +1,5 @@
 import { CHARACTERS, getChar } from '../characters'
-import { CPU_LEVELS, openRoom, playerId, type Difficulty, type Roster, type ShotKind, type StateMsg } from '../net'
+import { CPU_LEVELS, MATCH_LENGTHS, openRoom, playerId, type Difficulty, type MatchLength, type Roster, type ShotKind, type StateMsg } from '../net'
 
 export function startController(root: HTMLElement, code: string) {
   const id = playerId()
@@ -86,8 +86,8 @@ export function startController(root: HTMLElement, code: string) {
 
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && joined) {
-      channel.track({ id, name, character, joinedAt }).catch(() => {})
-      navigator.wakeLock?.request('screen').catch(() => {})
+      channel.track({ id, name, character, joinedAt }).catch(() => { })
+      navigator.wakeLock?.request('screen').catch(() => { })
     }
   })
 
@@ -99,6 +99,7 @@ export function startController(root: HTMLElement, code: string) {
     renderLobby()
   }
 
+  // Sostituisci renderLobby() in src/play/controller.ts:
   function renderLobby() {
     padCleanup?.()
     padCleanup = null
@@ -123,15 +124,21 @@ export function startController(root: HTMLElement, code: string) {
           <span>CPU</span>
           ${CPU_LEVELS.map((l) => `<button type="button" data-level="${l.id}" class="${(roster.cpu ?? 'normal') === l.id ? 'sel' : ''}" ${me?.leader ? '' : 'disabled'}>${l.label}</button>`).join('')}
         </div>
-        ${
-          me?.leader
-            ? '<button id="start" class="btn full">Avvia partita</button><p class="small">Sei il primo: avvia quando siete tutti.</p>'
-            : '<p class="small">Aspetta che il primo giocatore avvii la partita.</p>'
-        }
+        <div class="cpu-pick" id="lenPick" role="group" aria-label="Durata partita">
+          <span>Durata</span>
+          ${MATCH_LENGTHS.map((m) => `<button type="button" data-length="${m.id}" class="${(roster.length ?? 'standard') === m.id ? 'sel' : ''}" ${me?.leader ? '' : 'disabled'}>${m.label}<small>${m.desc}</small></button>`).join('')}
+        </div>
+        ${me?.leader
+        ? '<button id="start" class="btn full">Avvia partita</button><p class="small">Sei il primo: avvia quando siete tutti.</p>'
+        : '<p class="small">Aspetta che il primo giocatore avvii la partita.</p>'
+      }
       </div>`
     root.querySelector('#start')?.addEventListener('click', () => send('start', { id }))
     root.querySelectorAll<HTMLElement>('#cpuPick button').forEach((b) =>
       b.addEventListener('click', () => send('cpu', { id, level: b.dataset.level as Difficulty })),
+    )
+    root.querySelectorAll<HTMLElement>('#lenPick button').forEach((b) =>
+      b.addEventListener('click', () => send('length', { id, length: b.dataset.length as MatchLength })),
     )
   }
 
@@ -579,7 +586,7 @@ export function startController(root: HTMLElement, code: string) {
     if (!DME.requestPermission) enableMotion()
     updateCalibrationUI()
 
-    navigator.wakeLock?.request('screen').catch(() => {})
+    navigator.wakeLock?.request('screen').catch(() => { })
 
     return () => {
       removeEventListener('devicemotion', onMotion)

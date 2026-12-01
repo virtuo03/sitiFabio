@@ -1,43 +1,47 @@
 import { CHARACTERS, getChar, type CharacterDef } from '../characters'
-import type { Difficulty, ShotKind, StateMsg, Team } from '../net'
+import type { Difficulty, MatchLength, ShotKind, StateMsg, Team } from '../net'
 
 export const COURT = { halfW: 4.1, halfL: 9, net: 0.95 }
 const G = 12
 const BALL_R = 0.12
-const REACH = 1.8 // portata CPU (metri)
-const REACH_HUMAN = 1.65 // portata umani: richiede più precisione
-const BUFFER_S = 0.14 // finestra anticipo
-const GAMES_TO_WIN = 3
+const REACH = 1.8
+const REACH_HUMAN = 1.65
+const BUFFER_S = 0.14
+
+const GAMES_BY_LENGTH: Record<MatchLength, number> = {
+  blitz: 1,
+  standard: 3,
+  tournament: 5,
+}
 
 // ── Colpi speciali & party factor ───────────────────────────
-const SMASH_MIN_Y = 1.3 // palla più alta di così + buon tempismo = smash automatico
+const SMASH_MIN_Y = 1.3
 const SMASH_MIN_QUALITY = 0.62
 const SUPER_COST = 1
 const SLOWMO_SCALE = 0.3
-const SLOWMO_TIME = 1.5 // secondi reali di slow-motion sul punto decisivo
-const STAR_RADIUS = 1.15 // la stella si prende facendola rimbalzare qui vicino
+const SLOWMO_TIME = 1.5
+const STAR_RADIUS = 1.15
 const STAR_CHARGE = 0.5
 const STAR_TTL = 8
-const COMEBACK_CHARGE = 0.12 // bonus super a chi perde il punto
-const FAST_BALL_REACH: Partial<Record<ShotKind, number>> = { super: 0.5, smash: 0.75 } // palla veloce: serve più precisione per prenderla
-const FAST_BALL_BLUR: Partial<Record<ShotKind, number>> = { super: 2.6, smash: 1.7 } // la CPU la "legge" peggio
-const NET_CLEARANCE = 1.2 // altezza del centro palla sulla rete per i colpi "garantiti" (rete = 0.95)
-const NET_GUARD_MIN_QUALITY = 0.5 // sotto questo tempismo il colpo può ancora finire in rete
+const COMEBACK_CHARGE = 0.12
+const FAST_BALL_REACH: Partial<Record<ShotKind, number>> = { super: 0.5, smash: 0.75 }
+const FAST_BALL_BLUR: Partial<Record<ShotKind, number>> = { super: 2.6, smash: 1.7 }
+const NET_CLEARANCE = 1.2
+const NET_GUARD_MIN_QUALITY = 0.5
 
-// ── Profili CPU ─────────────────────────────────────────────
 export interface CpuProfile {
-  mistake: number // probabilità di tiro sbagliato
-  reaction: number // secondi in cui "legge" la palla prima di muoversi, dopo un colpo avversario
-  perceive: number // errore (m) nella stima dell'atterraggio, cala man mano che la palla si avvicina
-  speed: number // moltiplicatore velocità
-  reach: number // moltiplicatore portata
-  swingDist: number // distanza a cui colpisce (più bassa = tempismo migliore)
+  mistake: number
+  reaction: number
+  perceive: number
+  speed: number
+  reach: number
+  swingDist: number
   power: [number, number]
-  smartAim: number // probabilità di mirare lontano dagli avversari
-  variety: number // probabilità di tentare pallonetto/smorzata
-  superUse: number // probabilità di usare il super quando è carico
-  starAim: number // probabilità di puntare alla stella
-  fastRead: number // probabilità di "vedere partire" un super (lo smash usa la radice quadrata)
+  smartAim: number
+  variety: number
+  superUse: number
+  starAim: number
+  fastRead: number
 }
 
 export const CPU_PROFILES: Record<Difficulty, CpuProfile> = {
@@ -55,17 +59,17 @@ export interface GPlayer {
   cpu: CpuProfile | null
   x: number
   z: number
-  speed: number // velocità istantanea (per le animazioni)
+  speed: number
   inX: number
   inY: number
   swingT: number
-  swingSide: number // 1 = dritto, -1 = rovescio
+  swingSide: number
   cooldown: number
-  charge: number // 0..1: a 1 il super tiro è pronto
-  reactT: number // (CPU) tempo di reazione residuo
-  jx: number // (CPU) errore di percezione sull'atterraggio
+  charge: number
+  reactT: number
+  jx: number
   jz: number
-  queued: { aim: number; power: number; t: number; shot: ShotKind } | null // colpo in anticipo
+  queued: { aim: number; power: number; t: number; shot: ShotKind } | null
 }
 
 export interface Ball {
@@ -93,6 +97,15 @@ export interface Powerup {
   ttl: number
 }
 
+export interface MatchStats {
+  perfects: Record<Team, number>
+  supers: Record<Team, number>
+  stars: Record<Team, number>
+  winners: Record<Team, number>
+  longestRally: number
+  totalHits: number
+}
+
 export type Phase = 'serve' | 'rally' | 'point' | 'ended'
 
 export interface HumanSeat {
@@ -113,6 +126,8 @@ export class Game {
   phase: Phase = 'serve'
   points: Record<Team, number> = { A: 0, B: 0 }
   games: Record<Team, number> = { A: 0, B: 0 }
+  readonly matchLength: MatchLength
+  readonly gamesToWin: number
   server: Team = 'A'
   serverId = ''
   message = ''
@@ -121,8 +136,17 @@ export class Game {
   lastKind: ShotKind = 'normal'
   lastPerfect = false
   winner: Team | null = null
-  hitStop = 0 // micro-pausa sui colpi perfetti / speciali
+  hitStop = 0
   powerup: Powerup | null = null
+  stats: MatchStats = {
+    perfects: { A: 0, B: 0 },
+    supers: { A: 0, B: 0 },
+    stars: { A: 0, B: 0 },
+    winners: { A: 0, B: 0 },
+    longestRally: 0,
+    totalHits: 0,
+  }
+  private rallyHits = 0
   private slowT = 0
   private starTimer = 6
   private lastHit: Team | null = null
@@ -137,7 +161,13 @@ export class Game {
   onBounce?: (x: number, z: number, speed: number) => void
   onStar?: (x: number, z: number) => void
 
-  constructor(humans: HumanSeat[], cpu: Difficulty | Partial<Record<Team, Difficulty>> = 'normal') {
+  constructor(
+    humans: HumanSeat[],
+    cpu: Difficulty | Partial<Record<Team, Difficulty>> = 'normal',
+    matchLength: MatchLength = 'standard',
+  ) {
+    this.matchLength = matchLength
+    this.gamesToWin = GAMES_BY_LENGTH[matchLength]
     const level = (t: Team): Difficulty => (typeof cpu === 'string' ? cpu : cpu[t] ?? 'normal')
     for (const h of humans) {
       this.players.push(this.makePlayer(h.id, h.name, getChar(h.character), h.team, null))
@@ -195,21 +225,27 @@ export class Game {
     return p.cpu ? REACH * p.cpu.reach : REACH_HUMAN
   }
 
-  /** Portata effettiva sulla palla in volo: super e smash sono troppo veloci per essere presi "da lontano". */
   private reachNow(p: GPlayer) {
     return this.reachOf(p) * (FAST_BALL_REACH[this.lastKind] ?? 1)
   }
 
-  /** Scala del tempo per gli effetti visivi: <1 durante lo slow-motion del punto decisivo. */
   get timeScale() {
     return this.slowT > 0 ? SLOWMO_SCALE : 1
+  }
+
+  /** Punti necessari per chiudere il game corrente: 7 nel Tie-break Lampo, 4 nei game classici. */
+  private get targetPoints() {
+    return this.matchLength === 'blitz' ? 7 : 4
   }
 
   /** Squadra che con il prossimo punto vince la partita (match point), se c'è. */
   matchPoint(): Team | null {
     if (this.phase === 'ended') return null
+    const needPts = this.targetPoints
     for (const t of ['A', 'B'] as Team[]) {
-      if (this.games[t] >= GAMES_TO_WIN - 1 && this.points[t] >= 3 && this.points[t] > this.points[other(t)]) return t
+      if (this.games[t] >= this.gamesToWin - 1 && this.points[t] >= needPts - 1 && this.points[t] > this.points[other(t)]) {
+        return t
+      }
     }
     return null
   }
@@ -224,7 +260,7 @@ export class Game {
   swing(id: string, aim: number, power: number, shot: ShotKind = 'normal') {
     const p = this.players.find((q) => q.id === id)
     if (!p || p.cooldown > 0) return
-    if (!SHOT_REQUESTS.includes(shot)) shot = 'normal' // il payload arriva dalla rete: mai fidarsi
+    if (!SHOT_REQUESTS.includes(shot)) shot = 'normal'
     p.swingT = 0.35
     p.swingSide = aim < 0 ? 1 : -1
     p.cooldown = 0.55
@@ -253,10 +289,9 @@ export class Game {
     return true
   }
 
-  /** Tempo di volo minimo perché la palla passi la rete ad almeno `h` metri (y(t_rete) in forma chiusa). */
   private minFlightForNet(z0: number, tz: number, y0: number, h: number): number {
-    if (z0 * tz >= 0) return 0 // non attraversa la rete
-    const f = Math.abs(z0) / (Math.abs(z0) + Math.abs(tz)) // frazione del volo in cui incontra la rete
+    if (z0 * tz >= 0) return 0
+    const f = Math.abs(z0) / (Math.abs(z0) + Math.abs(tz))
     const need = h - y0 * (1 - f)
     if (need <= 0) return 0
     return Math.sqrt(need / (0.5 * G * f * (1 - f)))
@@ -271,13 +306,19 @@ export class Game {
     const timingQuality = isServe ? 0.92 : clamp(1.18 - (dist / maxReach) * 0.85, 0.35, 1)
     const isPerfect = !isServe && timingQuality >= 0.88
 
-    // Che colpo è davvero? Il super richiede la barra piena; lo smash scatta da solo su palla alta.
     let kind: ShotKind = 'normal'
     if (!isServe) {
       if (req === 'super' && p.charge >= SUPER_COST) kind = 'super'
       else if (req === 'lob' || req === 'drop') kind = req
       else if (b.y >= SMASH_MIN_Y && timingQuality >= SMASH_MIN_QUALITY) kind = 'smash'
     }
+
+    // Statistiche di gioco
+    this.stats.totalHits++
+    this.rallyHits++
+    if (this.rallyHits > this.stats.longestRally) this.stats.longestRally = this.rallyHits
+    if (isPerfect) this.stats.perfects[p.team]++
+    if (kind === 'super') this.stats.supers[p.team]++
 
     this.lastShotBy = p.id
     this.lastKind = kind
@@ -305,7 +346,6 @@ export class Game {
       this.shotFeedback = 'Fuori tempo! ⚠️'
     }
 
-    // Carica del super: i colpi ben tempistati la riempiono, il super la svuota.
     if (kind === 'super') p.charge = 0
     else if (!isServe) p.charge = Math.min(1, p.charge + (isPerfect ? 0.34 : timingQuality >= 0.65 ? 0.2 : 0.07))
 
@@ -321,7 +361,6 @@ export class Game {
     let T: number
     switch (kind) {
       case 'lob': {
-        // alto e profondo: tempo per rientrare, ma lascia una palla alta da schiacciare
         const e = err * 0.7
         tx = aimc * 3.2 + rand(-e, e) * 1.6
         tz = dir * (6.0 + pwc * 1.5 + rand(-e, e) * 1.2)
@@ -329,7 +368,6 @@ export class Game {
         break
       }
       case 'drop': {
-        // morbida e cortissima oltre la rete
         const e = err * 0.8
         tx = aimc * 2.6 + rand(-e, e) * 1.4
         tz = dir * (1.1 + pwc * 0.9 + rand(-e, e) * 0.7)
@@ -337,7 +375,6 @@ export class Game {
         break
       }
       case 'smash': {
-        // veloce e angolata: l'errore è minore del normale perché il tempismo era buono
         const e = err * 0.85
         tx = aimc * 3.8 + rand(-e, e) * 1.6
         tz = dir * (5.0 + pwc * 3.3 + rand(-e, e) * 1.2)
@@ -345,7 +382,6 @@ export class Game {
         break
       }
       case 'super': {
-        // nessun errore: va dove miri, a velocità folle
         tx = clamp(aimc * 3.0, -3.7, 3.7)
         tz = dir * 7.8
         T = 0.6
@@ -358,7 +394,6 @@ export class Game {
       }
     }
 
-    // Un colpo ben tempistato (e ogni colpo speciale) deve superare la rete: se serve, l'arco si alza.
     const guardNet = kind !== 'normal' || timingQuality >= NET_GUARD_MIN_QUALITY
     const yStart = guardNet ? Math.max(b.y, BALL_R) : y0
     if (guardNet) T = Math.max(T, this.minFlightForNet(b.z, tz, yStart, NET_CLEARANCE))
@@ -381,7 +416,6 @@ export class Game {
     })
   }
 
-  /** Dopo un colpo avversario la CPU "vede" la palla con un po' di ritardo e la stima con un po' di errore. */
   private alertBots(team: Team, kind: ShotKind) {
     const blur = FAST_BALL_BLUR[kind] ?? 1
     for (const p of this.teamPlayers(team)) {
@@ -400,7 +434,6 @@ export class Game {
     }
   }
 
-  /** Punto di atterraggio previsto sul campo (y = BALL_R) durante lo scambio prima del primo rimbalzo. */
   predictedBounce(): { x: number; z: number; timeLeft: number } | null {
     if (this.phase !== 'rally' || this.bounces > 0) return null
     const b = this.ball
@@ -422,6 +455,7 @@ export class Game {
     this.phase = 'serve'
     this.timer = 0
     this.hitStop = 0
+    this.rallyHits = 0
     this.lastHit = null
     this.bounces = 0
     this.postPointBounces = 0
@@ -438,18 +472,29 @@ export class Game {
 
   private point(team: Team, reason: string) {
     this.points[team]++
+    this.stats.winners[team]++
     this.postPointBounces = 0
     this.powerup = null
     for (const q of this.teamPlayers(other(team))) q.charge = Math.min(1, q.charge + COMEBACK_CHARGE)
+
+    // Nel Tie-break Lampo (a 7 punti) il servizio gira ogni 2 punti (dopo il primo)
+    if (this.matchLength === 'blitz') {
+      const totalPts = this.points.A + this.points.B
+      if (totalPts % 2 === 1) {
+        this.server = other(this.server)
+        this.gameCount++
+      }
+    }
+
     const p = this.points[team]
     const o = this.points[other(team)]
     const name = team === 'A' ? 'Blu' : 'Rosso'
-    if (p >= 4 && p - o >= 2) {
+    if (p >= this.targetPoints && p - o >= 2) {
       this.games[team]++
       this.points = { A: 0, B: 0 }
       this.gameCount++
       this.server = other(this.server)
-      if (this.games[team] >= GAMES_TO_WIN) {
+      if (this.games[team] >= this.gamesToWin) {
         this.phase = 'ended'
         this.winner = team
         this.message = `Vince la squadra ${name}!`
@@ -476,7 +521,10 @@ export class Game {
     const pu = this.powerup
     if (!pu) return
     const shooter = this.players.find((q) => q.id === this.lastShotBy)
-    if (shooter) shooter.charge = Math.min(1, shooter.charge + STAR_CHARGE)
+    if (shooter) {
+      shooter.charge = Math.min(1, shooter.charge + STAR_CHARGE)
+      this.stats.stars[shooter.team]++
+    }
     this.shotFeedback = 'Stella! ⭐'
     this.powerup = null
     this.starTimer = rand(10, 16)
@@ -606,7 +654,6 @@ export class Game {
     }
   }
 
-  /** Il primo rimbalzo dipende dal colpo: la smorzata "muore", il pallonetto scappa in avanti. */
   private shapeFirstBounce(b: Ball) {
     if (this.lastKind === 'drop') {
       b.vy *= 0.55
@@ -634,7 +681,6 @@ export class Game {
     }
   }
 
-  /** Cosa tira la CPU: mira, potenza e tipo di colpo dipendono dal livello. */
   private botShot(p: GPlayer, cpu: CpuProfile): { aim: number; power: number; shot: ShotKind } {
     const dir = p.team === 'A' ? -1 : 1
     const foes = this.teamPlayers(other(p.team))
@@ -741,6 +787,10 @@ export class Game {
   scoreText(): [string, string] {
     const a = this.points.A
     const b = this.points.B
+    // Nel Tie-break Lampo (7 punti) si mostrano i numeri diretti (1, 2, 3...)
+    if (this.matchLength === 'blitz') {
+      return [String(a), String(b)]
+    }
     const names = ['0', '15', '30', '40']
     if (a >= 3 && b >= 3) {
       if (a === b) return ['40', '40']

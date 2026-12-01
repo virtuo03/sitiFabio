@@ -1,11 +1,54 @@
 import QRCode from 'qrcode'
 import { getChar } from '../characters'
-import { CPU_LEVELS, makeCode, openRoom, type Difficulty, type PlayerInfo, type Roster, type RosterPlayer, type ShotKind, type Team } from '../net'
+import {
+  CPU_LEVELS,
+  MATCH_LENGTHS,
+  makeCode,
+  openRoom,
+  type Difficulty,
+  type MatchLength,
+  type PlayerInfo,
+  type Roster,
+  type RosterPlayer,
+  type ShotKind,
+  type Team,
+} from '../net'
 import { Game } from './game'
 import { View } from './render'
 import { sound } from './sound'
 
 const MAX_PLAYERS = 4
+
+const TUTORIAL_SLIDES = [
+  {
+    id: 'normal',
+    badge: '1 / 4 · TIRO BASE',
+    title: 'SWING ORIZZONTALE',
+    desc: 'Impugna il telefono piatto verso la TV e muovi il polso a destra o sinistra per mirare.',
+    icon: '📱↔️',
+  },
+  {
+    id: 'lob',
+    badge: '2 / 4 · PALLONETTO',
+    title: 'COLPO A CUCCHIAIO',
+    desc: 'Alza la punta del telefono verso il soffitto dal basso verso l’alto per scavalcare l’avversario.',
+    icon: '📱⤴️',
+  },
+  {
+    id: 'drop',
+    badge: '3 / 4 · SMORZATA',
+    title: 'TOCCO MORBIDO',
+    desc: 'Fai un movimento corto e leggero senza slancio per far morire la palla sotto rete.',
+    icon: '📱🪶',
+  },
+  {
+    id: 'super',
+    badge: '4 / 4 · SUPER TIRO',
+    title: 'CARICA AL 100% E SPACCA',
+    desc: 'Quando la barra è piena, fai uno swing esplosivo per lanciare la palla infuocata!',
+    icon: '📱🔥',
+  },
+]
 
 export function startHost(root: HTMLElement) {
   const code = makeCode()
@@ -19,12 +62,13 @@ export function startHost(root: HTMLElement) {
       <div class="board">
         <div class="brow a"><span class="tn" id="nA"></span><b id="gA">0</b><b id="pA">0</b></div>
         <div class="brow b"><span class="tn" id="nB"></span><b id="gB">0</b><b id="pB">0</b></div>
-        <div class="bleg"><span></span><span>game</span><span>punti</span></div>
+        <div class="bleg"><span></span><span id="legCol1">game</span><span id="legCol2">punti</span></div>
         <div class="sups" id="sups"></div>
       </div>
       <div id="mpTag" class="mp-tag hidden">MATCH POINT</div>
       <div id="shotCallout" class="shot-callout hidden"></div>
       <div id="banner" class="banner hidden"></div>
+      <div id="summaryOverlay" class="summary-overlay hidden"></div>
     </div>
     <div id="lobby" class="lobby">
       <div class="lobby-card">
@@ -44,15 +88,40 @@ export function startHost(root: HTMLElement) {
               <div class="code" id="code">${code}</div>
             </div>
           </div>
+
           <div class="roster">
             <h2>Giocatori in campo</h2>
             <ul id="roster"></ul>
-            <div class="cpu-pick" id="cpuPick" role="group" aria-label="Difficoltà CPU">
-              <span>CPU</span>
-              ${CPU_LEVELS.map((l) => `<button type="button" data-level="${l.id}">${l.label}</button>`).join('')}
+            <div class="lobby-options">
+              <div class="cpu-pick" id="cpuPick" role="group" aria-label="Difficoltà CPU">
+                <span>CPU</span>
+                ${CPU_LEVELS.map((l) => `<button type="button" data-level="${l.id}">${l.label}</button>`).join('')}
+              </div>
+              <div class="cpu-pick" id="lenPick" role="group" aria-label="Durata partita">
+                <span>Durata</span>
+                ${MATCH_LENGTHS.map((m) => `<button type="button" data-length="${m.id}" title="${m.desc}">${m.label}<small>${m.desc}</small></button>`).join('')}
+              </div>
             </div>
             <button id="startBtn" class="btn full">Avvia partita</button>
             <p class="small" id="hint">Con un solo giocatore affronti la CPU.</p>
+          </div>
+
+          <!-- Box Tutorial Visivo Animato -->
+          <div class="tut-card" id="tutCard">
+            <div class="tut-top">
+              <span class="tut-badge" id="tutBadge">1 / 4 · TIRO BASE</span>
+              <div class="tut-dots" id="tutDots">
+                ${TUTORIAL_SLIDES.map((_, i) => `<button type="button" class="tut-dot${i === 0 ? ' active' : ''}" data-idx="${i}" aria-label="Mossa ${i + 1}"></button>`).join('')}
+              </div>
+            </div>
+            <div class="tut-stage">
+              <div class="tut-phone anim-normal" id="tutPhone">
+                <div class="tut-screen"></div>
+              </div>
+              <div class="tut-ball" id="tutBall">⚽</div>
+            </div>
+            <h3 class="tut-title" id="tutTitle">SWING ORIZZONTALE</h3>
+            <p class="tut-desc" id="tutDesc">Impugna il telefono piatto verso la TV e muovi il polso a destra o sinistra per mirare.</p>
           </div>
         </div>
       </div>
@@ -62,10 +131,32 @@ export function startHost(root: HTMLElement) {
 
   const view = new View($('stage'))
   QRCode.toCanvas($('qr') as HTMLCanvasElement, joinUrl, {
-    width: 220,
+    width: 200,
     margin: 1,
     color: { dark: '#111111', light: '#ffffff' },
   })
+
+  // ── Carousel Tutorial Lobby (ciclo automatico 3.5s) ─────
+  let tutIndex = 0
+  const renderTutorial = (idx: number) => {
+    tutIndex = (idx + TUTORIAL_SLIDES.length) % TUTORIAL_SLIDES.length
+    const s = TUTORIAL_SLIDES[tutIndex]
+    $('tutBadge').textContent = s.badge
+    $('tutTitle').textContent = s.title
+    $('tutDesc').textContent = s.desc
+    const phone = $('tutPhone')
+    phone.className = `tut-phone anim-${s.id}`
+    const ball = $('tutBall')
+    ball.className = `tut-ball ball-${s.id}`
+    root.querySelectorAll<HTMLElement>('.tut-dot').forEach((d, i) => d.classList.toggle('active', i === tutIndex))
+  }
+
+  root.querySelectorAll<HTMLElement>('.tut-dot').forEach((d) =>
+    d.addEventListener('click', () => renderTutorial(Number(d.dataset.idx ?? 0))),
+  )
+  setInterval(() => {
+    if (phase === 'lobby') renderTutorial(tutIndex + 1)
+  }, 3500)
 
   const muteBtn = $('muteBtn')
   const syncMuteLabel = () => {
@@ -88,9 +179,13 @@ export function startHost(root: HTMLElement) {
 
   const savedCpu = localStorage.getItem('gs-cpu')
   let cpu: Difficulty = CPU_LEVELS.some((l) => l.id === savedCpu) ? (savedCpu as Difficulty) : 'normal'
+  const savedLen = localStorage.getItem('gs-length')
+  let matchLength: MatchLength = MATCH_LENGTHS.some((m) => m.id === savedLen) ? (savedLen as MatchLength) : 'standard'
+
   let phase: 'lobby' | 'playing' = 'lobby'
   let roster: RosterPlayer[] = []
   let game: Game | null = null
+  let summaryShown = false
 
   const channel = openRoom(code, 'host')
 
@@ -109,7 +204,7 @@ export function startHost(root: HTMLElement) {
   }
 
   function sendRoster() {
-    const payload: Roster = { phase, players: roster, cpu }
+    const payload: Roster = { phase, players: roster, cpu, length: matchLength }
     channel.send({ type: 'broadcast', event: 'roster', payload })
     if (game) channel.send({ type: 'broadcast', event: 'state', payload: game.stateMsg() })
   }
@@ -145,6 +240,9 @@ export function startHost(root: HTMLElement) {
     .on('broadcast', { event: 'cpu' }, ({ payload }) => {
       if (phase === 'lobby' && roster[0]?.id === payload.id) setCpu(payload.level)
     })
+    .on('broadcast', { event: 'length' }, ({ payload }) => {
+      if (phase === 'lobby' && roster[0]?.id === payload.id) setLength(payload.length)
+    })
     .on('broadcast', { event: 'start' }, ({ payload }) => {
       if (phase === 'lobby' && roster[0]?.id === payload.id) start()
     })
@@ -152,22 +250,34 @@ export function startHost(root: HTMLElement) {
       if (status === 'SUBSCRIBED') await channel.track({ host: true })
     })
 
-  function drawCpu() {
+  function drawOptions() {
     root.querySelectorAll<HTMLElement>('#cpuPick button').forEach((b) => b.classList.toggle('sel', b.dataset.level === cpu))
+    root.querySelectorAll<HTMLElement>('#lenPick button').forEach((b) => b.classList.toggle('sel', b.dataset.length === matchLength))
   }
 
   function setCpu(level: Difficulty) {
     if (!CPU_LEVELS.some((l) => l.id === level) || level === cpu) return
     cpu = level
     localStorage.setItem('gs-cpu', cpu)
-    drawCpu()
+    drawOptions()
+    sendRoster()
+  }
+
+  function setLength(len: MatchLength) {
+    if (!MATCH_LENGTHS.some((m) => m.id === len) || len === matchLength) return
+    matchLength = len
+    localStorage.setItem('gs-length', matchLength)
+    drawOptions()
     sendRoster()
   }
 
   root.querySelectorAll<HTMLElement>('#cpuPick button').forEach((b) =>
     b.addEventListener('click', () => setCpu(b.dataset.level as Difficulty)),
   )
-  drawCpu()
+  root.querySelectorAll<HTMLElement>('#lenPick button').forEach((b) =>
+    b.addEventListener('click', () => setLength(b.dataset.length as MatchLength)),
+  )
+  drawOptions()
 
   let shotCalloutTimer: number | null = null
 
@@ -186,12 +296,79 @@ export function startHost(root: HTMLElement) {
     }, 1450)
   }
 
+  function showMatchSummary(g: Game) {
+    if (summaryShown) return
+    summaryShown = true
+    const winTeam = g.winner ?? 'A'
+    const winNames = g
+      .teamPlayers(winTeam)
+      .map((p) => escapeHtml(p.name))
+      .join(' & ')
+    const blueNames = g
+      .teamPlayers('A')
+      .map((p) => escapeHtml(p.name))
+      .join(' & ')
+    const redNames = g
+      .teamPlayers('B')
+      .map((p) => escapeHtml(p.name))
+      .join(' & ')
+    const lenLabel = MATCH_LENGTHS.find((m) => m.id === g.matchLength)?.label ?? 'Standard'
+
+    const overlay = $('summaryOverlay')
+    overlay.innerHTML = `
+      <div class="summary-card win-${winTeam}">
+        <div class="eyebrow">🏆 Fine Partita · ${lenLabel}</div>
+        <h2 class="summary-winner">Vince ${winNames}!</h2>
+        <div class="summary-score">
+          <div class="sum-team a"><span>${blueNames}</span><b>${g.games.A}</b></div>
+          <span class="sum-vs">GAME</span>
+          <div class="sum-team b"><b>${g.games.B}</b><span>${redNames}</span></div>
+        </div>
+        <div class="summary-grid">
+          <div class="stat-row">
+            <b>${g.stats.winners.A}</b>
+            <span>🎯 Punti vinti</span>
+            <b>${g.stats.winners.B}</b>
+          </div>
+          <div class="stat-row">
+            <b>${g.stats.perfects.A}</b>
+            <span>⚡ Tiri Perfetti</span>
+            <b>${g.stats.perfects.B}</b>
+          </div>
+          <div class="stat-row">
+            <b>${g.stats.supers.A}</b>
+            <span>🔥 Super Tiri usati</span>
+            <b>${g.stats.supers.B}</b>
+          </div>
+          <div class="stat-row">
+            <b>${g.stats.stars.A}</b>
+            <span>⭐ Stelle raccolte</span>
+            <b>${g.stats.stars.B}</b>
+          </div>
+        </div>
+        <div class="summary-highlight">
+          🔥 Scambio più lungo: <b>${g.stats.longestRally} colpi</b> · Scambi totali: <b>${g.stats.totalHits}</b>
+        </div>
+        <div class="summary-timer">
+          <span>Ritorno in sala d'attesa…</span>
+          <div class="summary-bar"><u></u></div>
+        </div>
+      </div>`
+    overlay.classList.remove('hidden')
+  }
+
   function start() {
     void sound.init()
     sound.startMusic()
     phase = 'playing'
+    summaryShown = false
+    $('summaryOverlay').classList.add('hidden')
     view.clearPlayers()
-    game = new Game(roster.map((p) => ({ id: p.id, name: p.name, character: p.character, team: p.team })), cpu)
+    game = new Game(
+      roster.map((p) => ({ id: p.id, name: p.name, character: p.character, team: p.team })),
+      cpu,
+      matchLength,
+    )
     game.players.forEach((p) => view.addPlayer(p))
     game.onSwing = () => sound.play('kick', 0.9)
     game.onHit = (ev) => {
@@ -229,6 +406,11 @@ export function startHost(root: HTMLElement) {
         sound.play(game.message.startsWith('Rete!') ? 'net' : 'point', 0.85)
       } else if (game?.phase === 'ended') {
         sound.play('win', 1)
+        // Mostra la scheda di riepilogo subito dopo lo slow-motion finale (1.6s)
+        const endedGame = game
+        setTimeout(() => {
+          if (phase === 'playing' && game === endedGame) showMatchSummary(endedGame)
+        }, 1600)
       }
       drawHud()
       channel.send({ type: 'broadcast', event: 'state', payload: game!.stateMsg() })
@@ -242,9 +424,11 @@ export function startHost(root: HTMLElement) {
   function backToLobby() {
     phase = 'lobby'
     game = null
+    summaryShown = false
     view.clearPlayers()
     if (shotCalloutTimer !== null) clearTimeout(shotCalloutTimer)
     $('shotCallout').classList.add('hidden')
+    $('summaryOverlay').classList.add('hidden')
     $('hud').classList.add('hidden')
     $('lobby').classList.remove('hidden')
     roster = computeRoster()
@@ -262,6 +446,7 @@ export function startHost(root: HTMLElement) {
     $('gB').textContent = String(game.games.B)
     $('pA').textContent = pa
     $('pB').textContent = pb
+    $('legCol2').textContent = game.matchLength === 'blitz' ? 'tie-break' : 'punti'
     $('hud').querySelector('.a')!.classList.toggle('serving', game.server === 'A')
     $('hud').querySelector('.b')!.classList.toggle('serving', game.server === 'B')
     $('sups').innerHTML = game.players
@@ -280,8 +465,10 @@ export function startHost(root: HTMLElement) {
       .join('')
     $('mpTag').classList.toggle('hidden', game.matchPoint() === null)
     const banner = $('banner')
+    // Nasconde il banner centrale quando si apre la scheda riepilogo fine partita
+    const hideBanner = game.phase === 'ended' && summaryShown
     banner.textContent = game.message
-    banner.classList.toggle('hidden', !game.message)
+    banner.classList.toggle('hidden', !game.message || hideBanner)
   }
 
   $('startBtn').addEventListener('click', () => phase === 'lobby' && roster.length > 0 && start())

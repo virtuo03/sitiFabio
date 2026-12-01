@@ -1,26 +1,29 @@
-import { createClient } from '@supabase/supabase-js'
+import { createClient, type RealtimeChannel } from '@supabase/supabase-js'
 
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined
 const key = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
 
 export const hasSupabase = Boolean(url && key)
 
-export const supabase = createClient(url ?? 'http://invalid.local', key ?? 'missing', {
-  realtime: { params: { eventsPerSecond: 40 } },
-})
+const supabase = hasSupabase
+  ? createClient(url!, key!, { realtime: { params: { eventsPerSecond: 40 } } })
+  : null
 
 export type Team = 'A' | 'B'
-
-/** Tipi di colpo. 'smash' è deciso dall'host (palla alta + buon tempismo), non si può richiedere dal telefono. */
 export type ShotKind = 'normal' | 'lob' | 'drop' | 'smash' | 'super'
-
-/** Livello della CPU. */
 export type Difficulty = 'easy' | 'normal' | 'pro'
+export type MatchLength = 'blitz' | 'standard' | 'tournament'
 
 export const CPU_LEVELS: { id: Difficulty; label: string }[] = [
   { id: 'easy', label: 'Facile' },
   { id: 'normal', label: 'Normale' },
   { id: 'pro', label: 'Pro' },
+]
+
+export const MATCH_LENGTHS: { id: MatchLength; label: string; desc: string }[] = [
+  { id: 'blitz', label: 'Lampo', desc: 'Tie-break 7 pt' },
+  { id: 'standard', label: 'Standard', desc: '3 Game' },
+  { id: 'tournament', label: 'Torneo', desc: '5 Game' },
 ]
 
 export interface PlayerInfo {
@@ -39,6 +42,7 @@ export interface Roster {
   phase: 'lobby' | 'playing'
   players: RosterPlayer[]
   cpu?: Difficulty
+  length?: MatchLength
 }
 
 export interface StateMsg {
@@ -48,31 +52,29 @@ export interface StateMsg {
   server: Team
   serverId: string
   message: string
-  lastShotBy?: string
-  shotFeedback?: string
-  /** Carica del super tiro per ogni giocatore (0..1). */
-  charge?: Record<string, number>
-  matchPoint?: Team | null
+  lastShotBy: string
+  shotFeedback: string
+  charge: Record<string, number>
+  matchPoint: Team | null
 }
 
-export function openRoom(code: string, presenceKey: string) {
-  return supabase.channel(`room:${code}`, {
-    config: { broadcast: { self: false }, presence: { key: presenceKey } },
-  })
+export function openRoom(code: string, presenceKey: string): RealtimeChannel {
+  if (!supabase) throw new Error('Configura VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY')
+  return supabase.channel(`room:${code.toUpperCase()}`, { config: { presence: { key: presenceKey } } })
 }
 
-export function makeCode(): string {
-  const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ'
+export function makeCode() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ'
   let s = ''
-  for (let i = 0; i < 4; i++) s += letters[Math.floor(Math.random() * letters.length)]
+  for (let i = 0; i < 4; i++) s += chars[Math.floor(Math.random() * chars.length)]
   return s
 }
 
-export function playerId(): string {
-  let id = sessionStorage.getItem('gs-player-id')
+export function playerId() {
+  let id = sessionStorage.getItem('gs-id')
   if (!id) {
     id = Math.random().toString(36).slice(2, 10)
-    sessionStorage.setItem('gs-player-id', id)
+    sessionStorage.setItem('gs-id', id)
   }
   return id
 }

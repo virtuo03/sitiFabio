@@ -362,6 +362,7 @@ body::before {
   z-index: 3;
 }
 
+/* ── HUD TV: barre super TV-size, callout tiro & match point ── */
 .board {
   position: absolute;
   top: 1.2rem;
@@ -369,11 +370,11 @@ body::before {
   background: var(--surface);
   border: var(--border);
   border-radius: 16px;
-  padding: 0.6rem 0.95rem;
+  padding: 0.75rem 1.05rem;
   display: grid;
   gap: 0.35rem;
-  min-width: 15.5rem;
-  max-width: 21rem;
+  min-width: 19rem;
+  max-width: 25rem;
   box-shadow: var(--shadow-hard);
 }
 
@@ -441,6 +442,166 @@ body::before {
   display: none;
 }
 
+.sups {
+  display: grid;
+  gap: 0.55rem;
+  margin-top: 0.35rem;
+  padding-top: 0.6rem;
+  border-top: 2px solid var(--ink);
+}
+
+.sup {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.45rem 0.6rem;
+  border-radius: 12px;
+  border: 2px solid var(--ink);
+  background: var(--surface-alt);
+  transition: transform 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.sup-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.sup em {
+  font-style: normal;
+  font-family: var(--display);
+  font-size: 1.05rem;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sup-pct {
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: var(--ink-muted);
+}
+
+.sup i {
+  display: block;
+  height: 18px;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  background: var(--bg);
+  overflow: hidden;
+  box-shadow: inset 0 2px 0 rgba(17, 17, 17, 0.12);
+}
+
+.sup u {
+  display: block;
+  height: 100%;
+  background: var(--blue);
+  transition: width 0.3s ease;
+}
+
+.sup.b u {
+  background: var(--red);
+}
+
+/* Stato SUPER CARICO (100%): ben visibile dalla TV */
+.sup.ready {
+  background: var(--clay);
+  box-shadow: 4px 4px 0 var(--ink);
+  animation: supReadyPulse 0.85s ease-in-out infinite;
+}
+
+.sup.ready .sup-pct {
+  color: #111111;
+  background: #ff7a1a;
+  border: 1.5px solid var(--ink);
+  border-radius: 999px;
+  padding: 0.08rem 0.5rem;
+  font-size: 0.74rem;
+}
+
+.sup.ready u {
+  background: linear-gradient(90deg, #ff7a1a 0%, #ff3b1f 100%);
+}
+
+@keyframes supReadyPulse {
+  50% {
+    transform: scale(1.03);
+    background: #ffd230;
+  }
+}
+
+/* Callout del tiro effettuato sulla TV */
+.shot-callout {
+  position: absolute;
+  bottom: 1.6rem;
+  left: 50%;
+  transform: translateX(-50%) rotate(-1.5deg);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.45rem 1.05rem;
+  border-radius: 16px;
+  border: 2.5px solid var(--ink);
+  background: var(--surface);
+  box-shadow: 5px 5px 0 var(--ink);
+  white-space: nowrap;
+  animation: calloutPop 0.24s cubic-bezier(0.2, 1.5, 0.4, 1);
+}
+
+.shot-callout.team-A {
+  border-left: 10px solid var(--blue);
+}
+
+.shot-callout.team-B {
+  border-left: 10px solid var(--red);
+}
+
+.shot-callout.kind-super {
+  background: #ff7a1a;
+  transform: translateX(-50%) rotate(-2deg) scale(1.12);
+}
+
+.shot-callout.kind-smash {
+  background: var(--clay);
+}
+
+.sc-who {
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  border: 1.5px solid var(--ink);
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.sc-shot {
+  font-family: var(--display);
+  font-size: 1.45rem;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+
+@keyframes calloutPop {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(14px) scale(0.8);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateX(-50%) rotate(-1.5deg) scale(1);
+  }
+}
+
 .banner {
   position: absolute;
   top: 42%;
@@ -464,6 +625,14 @@ body::before {
   from {
     transform: translate(-50%, -50%) scale(0.5) rotate(-6deg);
     opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sup.ready,
+  .shot-callout,
+  .banner {
+    animation: none;
   }
 }
 
@@ -874,11 +1043,6 @@ body::before {
   opacity: 1;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .banner {
-    animation: none;
-  }
-}
 /* ── SELETTORE CPU (lobby TV e telefono) ───────────────── */
 .cpu-pick {
   display: flex;
@@ -1004,58 +1168,6 @@ body::before {
   }
 }
 
-/* ── HUD TV: barre super, match point, slow-mo ─────────── */
-.sups {
-  display: grid;
-  gap: 0.3rem;
-  padding-top: 0.15rem;
-}
-
-.sup {
-  display: grid;
-  grid-template-columns: 5.5rem 1fr;
-  align-items: center;
-  gap: 0.5rem;
-  font-size: 0.68rem;
-  font-weight: 700;
-  color: var(--ink-muted);
-}
-
-.sup em {
-  font-style: normal;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.sup i {
-  display: block;
-  height: 9px;
-  border: 1.5px solid var(--ink);
-  border-radius: 99px;
-  background: var(--bg);
-  overflow: hidden;
-}
-
-.sup u {
-  display: block;
-  height: 100%;
-  background: var(--blue);
-  transition: width 0.3s ease;
-}
-
-.sup.b u {
-  background: var(--red);
-}
-
-.sup.ready em {
-  color: var(--ink);
-}
-
-.sup.ready u {
-  background: #ff7a1a;
-}
-
 .mp-tag {
   position: absolute;
   top: 1.2rem;
@@ -1111,6 +1223,7 @@ body::before {
     animation: none;
   }
 }
+
 /* ── WII MOTION PAD & CALIBRATION CARD ─────────────────── */
 .wii-pad {
   grid-template-columns: 1fr;

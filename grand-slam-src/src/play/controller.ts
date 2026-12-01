@@ -265,16 +265,16 @@ export function startController(root: HTMLElement, code: string) {
     )
 
     // Soglie cinematiche Wii-Motion
-    const SWING_START = 5.4 // Abbassata per permettere anche il tocco morbido (smorzata)
+    const SWING_START = 5.4
     const WINDOW_MS = 125
     const COOLDOWN_MS = 520
-    const DROP_MAX_PEAK = 9.8 // Sotto questa forza = smorzata delicata
-    const SUPER_MIN_PEAK = 19.5 // Sopra questa forza (con carica 100%) = Super automatico
+    const DROP_MAX_PEAK = 9.8
+    const SUPER_MIN_PEAK = 19.5
     const POWER_RANGE = 18
     const AIM_RANGE = 23
     const AIM_DEAD_ZONE = 0.16
-    const LOB_UP_RATIO = 0.58 // Rapporto componente verticale / forza totale per il pallonetto
-    const LOB_PITCH_DEG = 34 // Inclinazione schiena telefono verso l'alto (pitch)
+    const LOB_UP_RATIO = 0.58
+    const LOB_PITCH_DEG = 34
     const CALIBRATION_MIN = 3.5
 
     type Vec3 = { x: number; y: number; z: number }
@@ -291,7 +291,7 @@ export function startController(root: HTMLElement, code: string) {
     let upAxis: Vec3 = { x: 0, y: 1, z: 0 }
     let directionCalibrated = false
     let gravity: Vec3 | null = null
-    let currentPitch = 0 // beta da deviceorientation (-180..180)
+    let currentPitch = 0
     let win: { start: number; peak: number; peakVector: Vec3; upImpulse: number; pitchAtPeak: number } | null = null
 
     const magnitude = (v: Vec3) => Math.hypot(v.x, v.y, v.z)
@@ -321,7 +321,7 @@ export function startController(root: HTMLElement, code: string) {
         calCard.classList.add('step-2')
         calBadge.textContent = 'PASSO 2 / 2 · SINISTRA ⬅️'
         calibrateBtn.textContent = 'Conferma Sinistra'
-        calGuide.innerHTML = 'Ora fai uno swing deciso verso <b>SINISTRA</b> e premi <b>Conferma Sinistra</b>.'
+        calGuide.innerHTML = 'Ora fai uno swing deciso verso <b>SINISTRA</b> e poi premi <b>Conferma Sinistra</b>.'
       } else if (directionCalibrated) {
         calCard.classList.add('calibrated')
         calBadge.textContent = '✅ SENSORE CALIBRATO'
@@ -336,7 +336,6 @@ export function startController(root: HTMLElement, code: string) {
 
     const doSwing = (power: number, aim: number, detectedShot?: ShotKind) => {
       lastShot = performance.now()
-      // Se l'utente ha armato manualmente un bottone extra vince quello, altrimenti usa il gesto Wii
       const shot: ShotKind = armed !== 'normal' ? armed : detectedShot ?? 'normal'
       armed = 'normal'
       paintArmed()
@@ -438,7 +437,6 @@ export function startController(root: HTMLElement, code: string) {
       if (!motionOn) return
       gotMotion = true
 
-      // Aggiorna sempre il vettore gravità se disponibile per conoscere l'asse "verso l'alto" reale
       if (e.accelerationIncludingGravity) {
         const g = e.accelerationIncludingGravity
         const rawG = { x: g.x ?? 0, y: g.y ?? 0, z: g.z ?? 0 }
@@ -449,7 +447,6 @@ export function startController(root: HTMLElement, code: string) {
           y: gravity.y + alpha * (rawG.y - gravity.y),
           z: gravity.z + alpha * (rawG.z - gravity.z),
         }
-        // In riposo, accelerationIncludingGravity punta verso l'alto (reazione vincolare = +9.8 m/s² su Y)
         const gNorm = normalize(gravity)
         if (gNorm) upAxis = gNorm
       }
@@ -516,11 +513,6 @@ export function startController(root: HTMLElement, code: string) {
         const aim = clampAim(adjustedAim)
         const power = Math.min(1, 0.4 + (win.peak - SWING_START) / POWER_RANGE)
 
-        // Classificazione cinematica stile Wii:
-        // 1. Super automatico se barra al 100% e colpo potente
-        // 2. Smorzata se colpo delicato/frenato (picco basso)
-        // 3. Pallonetto se movimento a cucchiaio verso l'alto o telefono inclinato verso il soffitto
-        // 4. Normale in tutti gli altri casi (lo Smash scatta sull'host se la palla è alta)
         let detectedShot: ShotKind = 'normal'
         const upRatio = win.upImpulse / Math.max(win.peak, 0.01)
 

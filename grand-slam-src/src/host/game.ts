@@ -1,5 +1,5 @@
-import type { Difficulty, ShotKind, StateMsg, Team } from '../net'
 import { CHARACTERS, getChar, type CharacterDef } from '../characters'
+import type { Difficulty, ShotKind, StateMsg, Team } from '../net'
 
 export const COURT = { halfW: 4.1, halfL: 9, net: 0.95 }
 const G = 12
@@ -359,8 +359,6 @@ export class Game {
     }
 
     // Un colpo ben tempistato (e ogni colpo speciale) deve superare la rete: se serve, l'arco si alza.
-    // Solo il contatto "fuori tempo" può ancora finire sul nastro: è la penalità, non una sfortuna della fisica.
-    // Si usa l'altezza reale della palla: il minimo di 0.35 m basta a mandare in rete i tiri forti colpiti a terra.
     const guardNet = kind !== 'normal' || timingQuality >= NET_GUARD_MIN_QUALITY
     const yStart = guardNet ? Math.max(b.y, BALL_R) : y0
     if (guardNet) T = Math.max(T, this.minFlightForNet(b.z, tz, yStart, NET_CLEARANCE))
@@ -392,13 +390,12 @@ export class Game {
       p.jx = rand(-1, 1) * p.cpu.perceive * blur
       p.jz = rand(-1, 1) * p.cpu.perceive * blur
       if (kind === 'super' || kind === 'smash') {
-        // palla di fuoco: a seconda del livello la CPU la vede partire oppure arriva tardi
         const read = kind === 'super' ? p.cpu.fastRead : Math.sqrt(p.cpu.fastRead)
         if (Math.random() > read) p.reactT = 0.9
       } else if (kind === 'drop') {
-        p.reactT *= 2.5 // la smorzata la coglie di sorpresa
+        p.reactT *= 2.5
       } else if (kind === 'lob') {
-        p.reactT *= 1.4 // palla sopra la testa: parte in ritardo
+        p.reactT *= 1.4
       }
     }
   }
@@ -443,7 +440,6 @@ export class Game {
     this.points[team]++
     this.postPointBounces = 0
     this.powerup = null
-    // chi perde il punto recupera un po' di super: tiene viva la partita
     for (const q of this.teamPlayers(other(team))) q.charge = Math.min(1, q.charge + COMEBACK_CHARGE)
     const p = this.points[team]
     const o = this.points[other(team)]
@@ -458,7 +454,7 @@ export class Game {
         this.winner = team
         this.message = `Vince la squadra ${name}!`
         this.timer = 9
-        this.slowT = SLOWMO_TIME // il momento decisivo, al rallentatore
+        this.slowT = SLOWMO_TIME
         this.onChange?.()
         return
       }
@@ -646,14 +642,12 @@ export class Game {
     let power = rand(cpu.power[0], cpu.power[1])
     let shot: ShotKind = 'normal'
 
-    // mira lontano dagli avversari
     if (Math.random() < cpu.smartAim) {
       const fx = foes.reduce((s, f) => s + f.x, 0) / foes.length
       const side = fx > 0.4 ? -1 : fx < -0.4 ? 1 : Math.random() < 0.5 ? -1 : 1
       aim = side * rand(0.55, 1.0)
     }
 
-    // punta alla stella se è nella metà campo dove sta per rimbalzare il colpo
     const pu = this.powerup
     if (pu && pu.z * dir > 0 && Math.random() < cpu.starAim) {
       aim = clamp(pu.x / 3.6, -1.2, 1.2)
@@ -663,7 +657,6 @@ export class Game {
     if (p.charge >= SUPER_COST && Math.random() < cpu.superUse) {
       shot = 'super'
     } else if (Math.random() < cpu.variety) {
-      // avversari lontani dalla rete → smorzata, altrimenti pallonetto
       shot = foes.every((f) => Math.abs(f.z) > 5.5) ? 'drop' : 'lob'
     }
 
@@ -701,7 +694,6 @@ export class Game {
         tLand = t
       }
 
-      // la CPU stima l'atterraggio con un errore che si riduce mentre la palla si avvicina
       if (cpu) {
         const k = this.bounces === 0 ? clamp(tLand / 1.0, 0.15, 1) : 0.15
         landX += p.jx * k
@@ -722,7 +714,6 @@ export class Game {
         tz = p.team === 'A' ? clamp(landZ + 0.4, 2.2, 10.2) : clamp(landZ - 0.4, -10.2, -2.2)
       }
 
-      // reazione umana: finché sta "leggendo" la palla resta dov'è
       if (cpu && p.reactT > 0) {
         tx = p.x
         tz = p.z
@@ -730,10 +721,10 @@ export class Game {
 
       if (cpu) {
         const d = Math.hypot(b.x - p.x, b.z - p.z)
-        const closing = (b.x - p.x) * b.vx + (b.z - p.z) * b.vz < 0 // la palla sta venendo verso di lei
+        const closing = (b.x - p.x) * b.vx + (b.z - p.z) * b.vz < 0
         const canVolley = Math.abs(p.z) < 4.5 && b.y < 1.9
         const reachNow = this.reachNow(p) - 0.05
-        const inWindow = d < Math.min(cpu.swingDist, reachNow) || (!closing && d < reachNow) // ultima occasione: la palla si allontana
+        const inWindow = d < Math.min(cpu.swingDist, reachNow) || (!closing && d < reachNow)
         if (inWindow && b.y < 2.2 && p.cooldown <= 0 && p.reactT <= 0 && (this.bounces >= 1 || canVolley)) {
           const s = this.botShot(p, cpu)
           this.swing(p.id, s.aim, s.power, s.shot)

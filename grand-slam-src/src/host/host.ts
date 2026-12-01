@@ -23,6 +23,7 @@ export function startHost(root: HTMLElement) {
         <div class="sups" id="sups"></div>
       </div>
       <div id="mpTag" class="mp-tag hidden">MATCH POINT</div>
+      <div id="shotCallout" class="shot-callout hidden"></div>
       <div id="banner" class="banner hidden"></div>
     </div>
     <div id="lobby" class="lobby">
@@ -168,6 +169,23 @@ export function startHost(root: HTMLElement) {
   )
   drawCpu()
 
+  let shotCalloutTimer: number | null = null
+
+  function showShotCallout(playerName: string, feedback: string, team: Team, kind: ShotKind) {
+    if (!feedback) return
+    const el = $('shotCallout')
+    el.className = `shot-callout team-${team} kind-${kind}`
+    el.innerHTML = `<span class="sc-who">${escapeHtml(playerName)}</span><span class="sc-shot">${escapeHtml(feedback)}</span>`
+    el.style.animation = 'none'
+    void el.offsetWidth
+    el.style.animation = ''
+
+    if (shotCalloutTimer !== null) clearTimeout(shotCalloutTimer)
+    shotCalloutTimer = window.setTimeout(() => {
+      el.classList.add('hidden')
+    }, 1450)
+  }
+
   function start() {
     void sound.init()
     sound.startMusic()
@@ -177,6 +195,11 @@ export function startHost(root: HTMLElement) {
     game.players.forEach((p) => view.addPlayer(p))
     game.onSwing = () => sound.play('kick', 0.9)
     game.onHit = (ev) => {
+      const hitter = game?.players.find((p) => p.id === game?.lastShotBy)
+      if (hitter && game?.shotFeedback) {
+        showShotCallout(hitter.name, game.shotFeedback, ev.team, ev.kind)
+      }
+
       if (ev.kind === 'super') {
         sound.play('super', 1)
         view.triggerShake(0.55, 0.2)
@@ -220,6 +243,8 @@ export function startHost(root: HTMLElement) {
     phase = 'lobby'
     game = null
     view.clearPlayers()
+    if (shotCalloutTimer !== null) clearTimeout(shotCalloutTimer)
+    $('shotCallout').classList.add('hidden')
     $('hud').classList.add('hidden')
     $('lobby').classList.remove('hidden')
     roster = computeRoster()
@@ -242,7 +267,15 @@ export function startHost(root: HTMLElement) {
     $('sups').innerHTML = game.players
       .map((p) => {
         const c = Math.round(Math.min(1, p.charge) * 100)
-        return `<span class="sup ${p.team === 'A' ? 'a' : 'b'}${c >= 100 ? ' ready' : ''}"><em>${escapeHtml(p.name)}${c >= 100 ? ' ⚡' : ''}</em><i><u style="width:${c}%"></u></i></span>`
+        const ready = c >= 100
+        return `
+          <div class="sup ${p.team === 'A' ? 'a' : 'b'}${ready ? ' ready' : ''}">
+            <div class="sup-top">
+              <em>${escapeHtml(p.name)}</em>
+              <span class="sup-pct">${ready ? '🔥 SUPER PRONTO!' : `${c}%`}</span>
+            </div>
+            <i><u style="width:${c}%"></u></i>
+          </div>`
       })
       .join('')
     $('mpTag').classList.toggle('hidden', game.matchPoint() === null)
@@ -258,7 +291,7 @@ export function startHost(root: HTMLElement) {
   $('hint').textContent = 'Il primo giocatore può avviare dal telefono, oppure premi Invio / il pulsante sulla TV.'
   drawRoster()
 
-  navigator.wakeLock?.request('screen').catch(() => { })
+  navigator.wakeLock?.request('screen').catch(() => {})
 
   const hudEl = $('hud')
   let last = performance.now()

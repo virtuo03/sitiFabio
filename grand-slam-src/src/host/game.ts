@@ -1,5 +1,5 @@
-import { getChar, type CharacterDef } from '../characters'
 import type { Difficulty, ShotKind, StateMsg, Team } from '../net'
+import { CHARACTERS, getChar, type CharacterDef } from '../characters'
 
 export const COURT = { halfW: 4.1, halfL: 9, net: 0.95 }
 const G = 12
@@ -144,7 +144,9 @@ export class Game {
     }
     for (const team of ['A', 'B'] as Team[]) {
       if (!this.players.some((p) => p.team === team)) {
-        this.players.push(this.makePlayer(`bot-${team}`, 'CPU', getChar('Ninja_Sand'), team, CPU_PROFILES[level(team)]))
+        const used = new Set(this.players.map((p) => p.char.id))
+        const botChar = CHARACTERS.find((c) => !used.has(c.id)) ?? CHARACTERS[0]
+        this.players.push(this.makePlayer(`bot-${team}`, `${botChar.name} (CPU)`, botChar, team, CPU_PROFILES[level(team)]))
       }
     }
     this.layout()

@@ -343,13 +343,13 @@ export class View {
       const g = new THREE.Group()
       const mat = shadedFaces
         ? [
-            flat(darken(color, 0.76)), // +X
-            flat(darken(color, 0.76)), // -X
-            flat(color), // +Y (top tread)
-            flat(darken(color, 0.65)), // -Y
-            flat(darken(color, 0.7)), // +Z
-            flat(darken(color, 0.7)), // -Z
-          ]
+          flat(darken(color, 0.76)), // +X
+          flat(darken(color, 0.76)), // -X
+          flat(color), // +Y (top tread)
+          flat(darken(color, 0.65)), // -Y
+          flat(darken(color, 0.7)), // +Z
+          flat(darken(color, 0.7)), // -Z
+        ]
         : flat(color)
       const fill = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat)
       const out = new THREE.Mesh(
@@ -739,10 +739,27 @@ export class View {
             const mat = m as THREE.MeshStandardMaterial
             const transparent = mat.transparent && mat.opacity === 0 ? false : mat.transparent
             const opacity = mat.transparent && mat.opacity === 0 ? 1 : mat.opacity
+
+            // Se c'è una texture, usiamo bianco pieno così non scurisce i colori;
+            // altrimenti schiariamo leggermente il colore base per compensare l'assenza di luci
+            const brightness = 0.75
+
+            const baseColor = mat.map
+              ? new THREE.Color().setScalar(brightness)
+              : mat.color
+                ? mat.color.clone().multiplyScalar(brightness + 0.15)
+                : new THREE.Color().setScalar(brightness)
+
+            if (mat.map) {
+              mat.map.colorSpace = THREE.SRGBColorSpace
+              mat.map.needsUpdate = true
+            }
+
             return new THREE.MeshBasicMaterial({
-              color: mat.color ? mat.color.clone() : new THREE.Color(0xffffff),
+              color: baseColor,
               map: mat.map ?? null,
-              vertexColors: mat.vertexColors,
+              // Disattiva vertexColors se non c'è una mappa di colori valida, spesso causa modelli neri nei GLB
+              vertexColors: Boolean(mesh.geometry?.attributes?.color) && !mat.map,
               transparent,
               opacity,
               alphaTest: mat.alphaTest,
@@ -992,7 +1009,7 @@ export class View {
 
       // Pallone infuocato sul super tiro (tinta arancio/giallo sulla texture)
       const fire = game.lastKind === 'super' && game.phase === 'rally'
-      ;(this.ballCore.material as THREE.MeshBasicMaterial).color.setHex(fire ? (Math.sin(this.clock * 40) > 0 ? 0xff7a1a : 0xffe047) : 0xffffff)
+        ; (this.ballCore.material as THREE.MeshBasicMaterial).color.setHex(fire ? (Math.sin(this.clock * 40) > 0 ? 0xff7a1a : 0xffe047) : 0xffffff)
       this.ball.scale.setScalar(fire ? 1.25 : 1)
 
       // stella bonus
@@ -1029,7 +1046,7 @@ export class View {
       this.targetGroup.visible = false
       this.star.visible = false
       this.ball.scale.setScalar(1)
-      ;(this.ballCore.material as THREE.MeshBasicMaterial).color.setHex(0xffffff)
+        ; (this.ballCore.material as THREE.MeshBasicMaterial).color.setHex(0xffffff)
     }
     this.renderer.render(this.scene, this.camera)
   }
@@ -1039,7 +1056,7 @@ export class View {
     const charged = p.charge >= 1
     if (charged !== v.charged) {
       v.charged = charged
-      ;(v.ring.material as THREE.MeshBasicMaterial).color.setHex(charged ? 0xffe047 : TEAM_COLOR[p.team])
+        ; (v.ring.material as THREE.MeshBasicMaterial).color.setHex(charged ? 0xffe047 : TEAM_COLOR[p.team])
       if (!charged) v.ring.scale.setScalar(1)
     }
     if (charged) v.ring.scale.setScalar(1 + Math.abs(Math.sin(this.clock * 8)) * 0.18)

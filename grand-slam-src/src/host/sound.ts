@@ -1,4 +1,18 @@
-export type SoundName = 'kick' | 'bounce' | 'net' | 'point' | 'win' | 'smash' | 'super' | 'star'
+export type SoundName =
+  | 'kick'
+  | 'bounce'
+  | 'net'
+  | 'point'
+  | 'win'
+  | 'smash'
+  | 'super'
+  | 'star'
+  | 'whistle'
+  | 'crowd'
+  | 'matchpoint'
+
+// Suoni senza versione sintetica: se il file .mp3 manca, restano muti.
+const FILE_ONLY = new Set<SoundName>(['whistle', 'crowd', 'matchpoint'])
 
 const SOUND_FILES: Record<SoundName, string> = {
   kick: `${import.meta.env.BASE_URL}sounds/kick.mp3`,
@@ -9,6 +23,9 @@ const SOUND_FILES: Record<SoundName, string> = {
   smash: `${import.meta.env.BASE_URL}sounds/smash.mp3`,
   super: `${import.meta.env.BASE_URL}sounds/super.mp3`,
   star: `${import.meta.env.BASE_URL}sounds/star.mp3`,
+  whistle: `${import.meta.env.BASE_URL}sounds/whistle.mp3`,
+  crowd: `${import.meta.env.BASE_URL}sounds/crowd.mp3`,
+  matchpoint: `${import.meta.env.BASE_URL}sounds/matchpoint.mp3`,
 }
 
 const BGM_URL = `${import.meta.env.BASE_URL}sounds/bgm.mp3`
@@ -178,6 +195,7 @@ class SoundEngine {
       return
     }
 
+    if (FILE_ONLY.has(name)) return
     this.playSynth(ctx, name, vol)
   }
 

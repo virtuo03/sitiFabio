@@ -2,15 +2,21 @@ import * as THREE from 'three'
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js'
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
-import type { CharacterDef } from '../characters'
+import { CHARACTERS, type CharacterDef } from '../characters'
 import type { ShotKind } from '../net'
 import { BALL_R, COURT, type Game, type GPlayer } from './game'
 
 // Illuminazione dei personaggi: alza/abbassa per più o meno contrasto.
-const CHAR_LIGHT = { hemi: 2, sun: 1.2 }
+const CHAR_LIGHT = { hemi: 1.8, sun: 1.2 }
 
 const TEAM_COLOR = { A: 0x6ee2ff, B: 0xff6b57 }
 const gltfCache = new Map<string, Promise<GLTF | null>>()
+// Progresso di download per file, usato dalla barra di caricamento dell'host.
+const progressHooks = new Map<string, (fraction: number) => void>()
+const onFileProgress = (url: string) => (e: ProgressEvent) => {
+  if (e.lengthComputable && e.total > 0) progressHooks.get(url)?.(Math.min(0.99, e.loaded / e.total))
+}
+
 const fbxCache = new Map<string, Promise<THREE.Group | null>>()
 const animationCache = new Map<string, Promise<THREE.AnimationClip[]>>()
 const loader = new GLTFLoader()
@@ -46,7 +52,7 @@ function loadGltf(url: string): Promise<GLTF | null> {
         const head = await fetch(url, { method: 'HEAD' })
         const type = head.headers.get('content-type') ?? ''
         if (!head.ok || type.includes('text/html')) return null
-        return await loader.loadAsync(url)
+        return await loader.loadAsync(url, onFileProgress(url))
       } catch {
         return null
       }
@@ -60,7 +66,7 @@ function loadGltf(url: string): Promise<GLTF | null> {
 function loadFbx(url: string): Promise<THREE.Group | null> {
   let p = fbxCache.get(url)
   if (!p) {
-    p = fbxLoader.loadAsync(url).catch((error) => {
+    p = fbxLoader.loadAsync(url, onFileProgress(url)).catch((error) => {
       console.warn(`[FBX] Impossibile caricare ${url}`, error)
       return null
     })
@@ -99,6 +105,42 @@ function loadAnimationClips(url: string): Promise<THREE.AnimationClip[]> {
     animationCache.set(url, p)
   }
   return p
+}
+
+/**
+ * Scarica in anticipo modelli e animazioni di tutti i personaggi (finiscono nella cache,
+ * quindi addPlayer() poi non aspetta). onProgress riceve un valore da 0 a 1.
+ * Un file che non si carica non blocca nulla: viene contato come completato.
+ */
+export async function preloadCharacters(onProgress: (fraction: number) => void): Promise<void> {
+  const urls = new Set<string>()
+  for (const c of CHARACTERS) {
+    urls.add(c.model)
+    Object.values(c.animationUrls ?? {}).forEach((u) => u && urls.add(u))
+  }
+  const fractions = new Map<string, number>()
+  const report = () => {
+    let sum = 0
+    urls.forEach((u) => (sum += fractions.get(u) ?? 0))
+    onProgress(urls.size ? sum / urls.size : 1)
+  }
+  report()
+  await Promise.all(
+    [...urls].map(async (url) => {
+      progressHooks.set(url, (f) => {
+        fractions.set(url, f)
+        report()
+      })
+      try {
+        if (/\.fbx(?:$|\?)/i.test(url)) await loadFbx(url)
+        else await loadGltf(url)
+      } finally {
+        progressHooks.delete(url)
+        fractions.set(url, 1)
+        report()
+      }
+    }),
+  )
 }
 
 const CLIP_MATCH: Record<AnimationKey, RegExp> = {
@@ -180,7 +222,6 @@ export class View {
     const sun = new THREE.DirectionalLight(0xfff4e0, CHAR_LIGHT.sun)
     sun.position.set(-6, 12, 10)
     this.scene.add(hemi, sun)
-    if (import.meta.env.DEV) (window as any).lights = { hemi, sun }
 
     // Sfondo carta grezza coordinato al CSS (#EFECE6)
     this.scene.background = new THREE.Color(0xefece6)

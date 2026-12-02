@@ -258,13 +258,6 @@ export class Game {
     return null
   }
 
-  setInput(id: string, x: number, y: number) {
-    const p = this.players.find((q) => q.id === id)
-    if (!p || p.bot) return
-    p.inX = clamp(x, -1, 1)
-    p.inY = clamp(y, -1, 1)
-  }
-
   swing(id: string, aim: number, power: number, shot: ShotKind = 'normal') {
     const p = this.players.find((q) => q.id === id)
     if (!p || p.cooldown > 0) return

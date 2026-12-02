@@ -14,10 +14,11 @@ import {
   type Team,
 } from '../net'
 import { Game } from './game'
-import { View } from './render'
+import { View, preloadCharacters } from './render'
 import { sound } from './sound'
 
 const MAX_PLAYERS = 4
+const MAX_SIM_STEP = 1 / 120
 
 const TUTORIAL_SLIDES = [
   {
@@ -130,6 +131,8 @@ export function startHost(root: HTMLElement) {
   const $ = <T extends HTMLElement>(id: string) => root.querySelector<T>('#' + id)!
 
   const view = new View($('stage'))
+  const loading = createLoadingOverlay()
+  void preloadCharacters((f) => loading.set(f)).finally(() => loading.done())
   QRCode.toCanvas($('qr') as HTMLCanvasElement, joinUrl, {
     width: 200,
     margin: 1,
@@ -235,7 +238,6 @@ export function startHost(root: HTMLElement) {
       }
       sendRoster()
     })
-    .on('broadcast', { event: 'move' }, ({ payload }) => game?.setInput(payload.id, payload.x, payload.y))
     .on('broadcast', { event: 'swing' }, ({ payload }) => game?.swing(payload.id, payload.aim, payload.power, payload.shot as ShotKind))
     .on('broadcast', { event: 'cpu' }, ({ payload }) => {
       if (phase === 'lobby' && roster[0]?.id === payload.id) setCpu(payload.level)
@@ -370,6 +372,9 @@ export function startHost(root: HTMLElement) {
       matchLength,
     )
     game.players.forEach((p) => view.addPlayer(p))
+    sound.play('whistle', 0.8)
+    let prevPhase: Game['phase'] = 'serve'
+    let prevMatchPoint: ReturnType<Game['matchPoint']> = null
     game.onSwing = () => sound.play('kick', 0.9)
     game.onHit = (ev) => {
       const hitter = game?.players.find((p) => p.id === game?.lastShotBy)
@@ -402,10 +407,26 @@ export function startHost(root: HTMLElement) {
       view.spawnParticles(x, 0.08, z, 0xffffff, speed > 6 ? 10 : 5, 2.8)
     }
     game.onChange = () => {
+      const g = game
+      if (g && g.phase === 'serve' && prevPhase !== 'serve') sound.play('whistle', 0.7)
+      if (g) {
+        const mp = g.matchPoint()
+        if (mp && mp !== prevMatchPoint) {
+          setTimeout(() => {
+            if (game === g && g.phase !== 'ended') sound.play('matchpoint', 1)
+          }, 900)
+        }
+        prevMatchPoint = mp
+        prevPhase = g.phase
+      }
       if (game?.phase === 'point') {
-        sound.play(game.message.startsWith('Rete!') ? 'net' : 'point', 0.85)
+        const fault = game.message.startsWith('Rete!')
+        sound.play(fault ? 'net' : 'point', 0.85)
+        if (!fault) sound.play('crowd', 0.6)
       } else if (game?.phase === 'ended') {
         sound.play('win', 1)
+        sound.play('whistle', 0.9)
+        sound.play('crowd', 1)
         // Mostra la scheda di riepilogo subito dopo lo slow-motion finale (1.6s)
         const endedGame = game
         setTimeout(() => {
@@ -486,7 +507,11 @@ export function startHost(root: HTMLElement) {
     const dt = Math.min(0.05, (t - last) / 1000)
     last = t
     if (game && phase === 'playing') {
-      game.update(dt)
+      // Sotto-passi uguali di al massimo 1/120 s: la fisica si comporta allo stesso modo
+      // a 30, 60 o 144 fps, e senza il tremolio dei passi fissi non interpolati.
+      const steps = Math.max(1, Math.ceil(dt / MAX_SIM_STEP - 1e-6))
+      const h = dt / steps
+      for (let i = 0; i < steps && !game.finished; i++) game.update(h)
       if (game.finished) backToLobby()
     }
     const slow = phase === 'playing' && game ? game.timeScale : 1
@@ -495,6 +520,52 @@ export function startHost(root: HTMLElement) {
     requestAnimationFrame(frame)
   }
   requestAnimationFrame(frame)
+}
+
+/** Schermata di caricamento dei personaggi (stili inline, indipendente dai file CSS). */
+function createLoadingOverlay() {
+  if (!document.getElementById('ugoal-loading-style')) {
+    const st = document.createElement('style')
+    st.id = 'ugoal-loading-style'
+    st.textContent = `
+      .ugoal-loading{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;
+        background:#B8F246;transition:opacity .3s ease}
+      .ugoal-loading.out{opacity:0;pointer-events:none}
+      .ugoal-loading-card{background:#fff;border:4px solid #000;box-shadow:8px 8px 0 #000;padding:28px 36px;
+        width:min(420px,86vw);text-align:center;font-family:'Unbounded','Nunito',system-ui,sans-serif}
+      .ugoal-loading-title{font-size:34px;font-weight:800;letter-spacing:.02em;color:#000}
+      .ugoal-loading-sub{margin:6px 0 18px;font-size:13px;font-weight:700;color:#000}
+      .ugoal-loading-bar{height:24px;border:4px solid #000;background:#fff;overflow:hidden}
+      .ugoal-loading-bar i{display:block;height:100%;width:0%;background:#FFE047;border-right:4px solid #000;
+        transition:width .25s ease}
+      .ugoal-loading-pct{margin-top:10px;font-size:13px;font-weight:800;color:#000}`
+    document.head.appendChild(st)
+  }
+  const el = document.createElement('div')
+  el.className = 'ugoal-loading'
+  el.innerHTML = `<div class="ugoal-loading-card">
+    <div class="ugoal-loading-title">UGOAL</div>
+    <div class="ugoal-loading-sub">Caricamento personaggi…</div>
+    <div class="ugoal-loading-bar"><i></i></div>
+    <div class="ugoal-loading-pct">0%</div>
+  </div>`
+  document.body.appendChild(el)
+  const bar = el.querySelector<HTMLElement>('.ugoal-loading-bar i')!
+  const pct = el.querySelector<HTMLElement>('.ugoal-loading-pct')!
+  let value = 0
+  const set = (f: number) => {
+    value = Math.max(value, Math.min(1, f)) // la barra non torna mai indietro
+    bar.style.width = `${Math.round(value * 100)}%`
+    pct.textContent = `${Math.round(value * 100)}%`
+  }
+  const done = () => {
+    set(1)
+    setTimeout(() => {
+      el.classList.add('out')
+      setTimeout(() => el.remove(), 350)
+    }, 250)
+  }
+  return { set, done }
 }
 
 function escapeHtml(s: string) {

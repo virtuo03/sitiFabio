@@ -4,7 +4,7 @@ import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js'
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import type { CharacterDef } from '../characters'
 import type { ShotKind } from '../net'
-import { COURT, type Game, type GPlayer } from './game'
+import { BALL_R, COURT, type Game, type GPlayer } from './game'
 
 const TEAM_COLOR = { A: 0x6ee2ff, B: 0xff6b57 }
 const gltfCache = new Map<string, Promise<GLTF | null>>()
@@ -107,7 +107,7 @@ const CLIP_MATCH: Record<AnimationKey, RegExp> = {
 interface PlayerView {
   root: THREE.Group
   body: THREE.Group
-  arm: THREE.Group | null
+  leg: THREE.Group | null
   fallback: THREE.Group | null
   mixer: THREE.AnimationMixer | null
   actions: Partial<Record<AnimationKey, THREE.AnimationAction>>
@@ -175,14 +175,15 @@ export class View {
 
     this.buildCourt()
 
-    // Palla cartoon con contorno nero netto
+    // Pallone da calcio cartoon a pentagoni bianco/nero con contorno nero netto
     this.ball = new THREE.Group()
+    const soccerTex = makeSoccerBallTexture()
     const ballCore = new THREE.Mesh(
-      new THREE.SphereGeometry(0.21, 24, 18),
-      new THREE.MeshBasicMaterial({ color: 0xffe047 }),
+      new THREE.SphereGeometry(BALL_R, 28, 22),
+      new THREE.MeshBasicMaterial({ map: soccerTex, color: 0xffffff }),
     )
     const ballOutline = new THREE.Mesh(
-      new THREE.SphereGeometry(0.245, 24, 18),
+      new THREE.SphereGeometry(BALL_R * 1.15, 28, 22),
       new THREE.MeshBasicMaterial({ color: 0x111111, side: THREE.BackSide }),
     )
     this.ballCore = ballCore
@@ -191,7 +192,7 @@ export class View {
 
     // Ombra a terra netta stile fumetto
     this.ballShadow = new THREE.Mesh(
-      new THREE.CircleGeometry(0.22, 20),
+      new THREE.CircleGeometry(BALL_R * 1.1, 20),
       new THREE.MeshBasicMaterial({ color: 0x111111 }),
     )
     this.ballShadow.rotation.x = -Math.PI / 2
@@ -283,7 +284,7 @@ export class View {
     this.shakeTime = Math.max(this.shakeTime, duration)
   }
 
-  /** Emette particelle cartoon (impatto racchetta o rimbalzo sul campo) */
+  /** Emette particelle cartoon (impatto piede/palla o rimbalzo sul campo) */
   spawnParticles(x: number, y: number, z: number, color: number, count = 12, speed = 4.5) {
     for (let i = 0; i < count; i++) {
       const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 1 })
@@ -387,7 +388,7 @@ export class View {
     inkLine(COURT.halfW * 2 + t, t, 0, -COURT.halfL)
     inkLine(COURT.halfW * 2 + t, t, 0, COURT.halfL)
 
-    // Linee di servizio e linea centrale
+    // Linee di battuta e linea centrale
     inkLine(COURT.halfW * 2, t * 0.85, 0, -serviceZ)
     inkLine(COURT.halfW * 2, t * 0.85, 0, serviceZ)
     inkLine(t * 0.85, serviceZ * 2, 0, 0)
@@ -440,11 +441,11 @@ export class View {
     inkBox(wallT, wallH, halfArenaL * 2, 0xffffff, -halfArenaW, wallH / 2, 0)
     inkBox(wallT, wallH, halfArenaL * 2, 0xffffff, halfArenaW, wallH / 2, 0)
 
-    // Cartelloni sponsor frontali
+    // Cartelloni sponsor frontali UGOAL
     const banners = [
-      { text: 'GRAND SLAM', bg: '#FFE047', x: -3.8 },
-      { text: 'PARTY ARENA', bg: '#6EE2FF', x: 0 },
-      { text: 'SMASH IT!', bg: '#FF6B57', x: 3.8 },
+      { text: 'UGOAL', bg: '#FFE047', x: -3.8 },
+      { text: 'CALCIO TENNIS', bg: '#6EE2FF', x: 0 },
+      { text: 'GOOOAL!', bg: '#FF6B57', x: 3.8 },
     ]
     for (const b of banners) {
       const panel = new THREE.Mesh(
@@ -569,7 +570,7 @@ export class View {
     this.scene.add(screenMesh)
     this.drawScoreboard(null)
 
-    // ── 11. SEGGIOLONE ARBITRO, PANCHINE & CESTA PALLINE ────
+    // ── 11. SEGGIOLONE ARBITRO, PANCHINE & CESTA PALLONI ────
     const chairX = -COURT.halfW - 1.15
     inkBox(0.1, 1.85, 0.1, 0x111111, chairX - 0.25, 0.92, -0.3)
     inkBox(0.1, 1.85, 0.1, 0x111111, chairX + 0.25, 0.92, -0.3)
@@ -623,10 +624,10 @@ export class View {
 
     if (!game) {
       g.fillStyle = '#B8F246'
-      g.font = '400 56px "Anton", "Arial Black", sans-serif'
+      g.font = '400 64px "Anton", "Arial Black", sans-serif'
       g.textAlign = 'center'
       g.textBaseline = 'middle'
-      g.fillText('GRAND SLAM PARTY', cv.width / 2, cv.height / 2 - 14)
+      g.fillText('UGOAL', cv.width / 2, cv.height / 2 - 14)
 
       g.fillStyle = '#FFFFFF'
       g.font = '700 22px "Space Grotesk", sans-serif'
@@ -640,7 +641,7 @@ export class View {
     g.fillStyle = '#9E9A90'
     g.font = '700 18px "Space Grotesk", sans-serif'
     g.textAlign = 'center'
-    g.fillText('GAME', 435, 34)
+    g.fillText('SET', 435, 34)
     g.fillText('PUNTI', 555, 34)
 
     const drawRow = (y: number, label: string, color: string, games: number, pts: string, serving: boolean) => {
@@ -713,7 +714,7 @@ export class View {
     body.add(fb.group)
     this.scene.add(root)
 
-    const v: PlayerView = { root, body, arm: fb.arm, fallback: fb.group, mixer: null, actions: {}, current: null, label, ring, charged: false }
+    const v: PlayerView = { root, body, leg: fb.leg, fallback: fb.group, mixer: null, actions: {}, current: null, label, ring, charged: false }
     this.views.set(p.id, v)
 
     Promise.all([
@@ -773,7 +774,7 @@ export class View {
 
       if (v.fallback) body.remove(v.fallback)
       v.fallback = null
-      v.arm = null
+      v.leg = null
       body.add(wrapper)
 
       v.mixer = new THREE.AnimationMixer(model)
@@ -974,18 +975,24 @@ export class View {
       }
       const b = game.ball
       this.ball.position.set(b.x, b.y, b.z)
+
+      // Rotazione del pallone da calcio in volo e al rimbalzo
+      this.ballCore.rotation.x += b.vz * animDt * 3.8
+      this.ballCore.rotation.z -= b.vx * animDt * 3.8
+      this.ballCore.rotation.y += (Math.abs(b.vx) + Math.abs(b.vz)) * animDt * 0.6
+
       this.ballShadow.position.set(b.x, 0.02, b.z)
       const s = Math.max(0.45, 1.25 - b.y * 0.16)
       this.ballShadow.scale.set(s, s, s)
 
       const ballSpeed = Math.hypot(b.vx, b.vy, b.vz)
       const showTrail = (game.phase === 'rally' || game.phase === 'point') && ballSpeed > 1.2
-      this.updateTrail(this.ball.position, showTrail, game.lastKind, game.lastPerfect, game.shotFeedback === 'Servizio!')
+      this.updateTrail(this.ball.position, showTrail, game.lastKind, game.lastPerfect, game.shotFeedback === 'Calcio d’inizio!')
       this.updateTargetRing(game)
 
-      // palla di fuoco sul super
+      // Pallone infuocato sul super tiro (tinta arancio/giallo sulla texture)
       const fire = game.lastKind === 'super' && game.phase === 'rally'
-      ;(this.ballCore.material as THREE.MeshBasicMaterial).color.setHex(fire ? (Math.sin(this.clock * 40) > 0 ? 0xff7a1a : 0xffe047) : 0xffe047)
+      ;(this.ballCore.material as THREE.MeshBasicMaterial).color.setHex(fire ? (Math.sin(this.clock * 40) > 0 ? 0xff7a1a : 0xffe047) : 0xffffff)
       this.ball.scale.setScalar(fire ? 1.25 : 1)
 
       // stella bonus
@@ -1016,12 +1023,13 @@ export class View {
       }
     } else {
       this.ball.position.set(0, 1.2 + Math.sin(this.clock * 2) * 0.3, 0)
+      this.ballCore.rotation.y += dt * 1.2
       this.ballShadow.position.set(0, 0.02, 0)
       this.updateTrail(this.ball.position, false, 'normal', false, false)
       this.targetGroup.visible = false
       this.star.visible = false
       this.ball.scale.setScalar(1)
-      ;(this.ballCore.material as THREE.MeshBasicMaterial).color.setHex(0xffe047)
+      ;(this.ballCore.material as THREE.MeshBasicMaterial).color.setHex(0xffffff)
     }
     this.renderer.render(this.scene, this.camera)
   }
@@ -1058,15 +1066,66 @@ export class View {
       }
     } else if (v.fallback) {
       v.body.position.y = moving ? Math.abs(Math.sin(this.clock * 14)) * 0.08 : 0
-      if (v.arm) {
+      if (v.leg) {
         const k = p.swingT > 0 ? 1 - p.swingT / 0.35 : 0
         const dir = p.team === 'A' ? p.swingSide : -p.swingSide
-        v.arm.position.x = 0.5 * dir
-        v.arm.rotation.x = p.swingT > 0 ? -Math.PI / 2 + Math.sin(k * Math.PI) * 2.4 : -0.5
-        v.arm.rotation.y = p.swingT > 0 ? dir * Math.cos(k * Math.PI) * 0.9 : 0
+        v.leg.position.x = 0.18 * dir
+        v.leg.rotation.x = p.swingT > 0 ? Math.sin(k * Math.PI) * -1.4 : 0
       }
     }
   }
+}
+
+// ── Texture pallone da calcio a pentagoni bianco/nero ──────
+function makeSoccerBallTexture() {
+  const cv = document.createElement('canvas')
+  cv.width = 512
+  cv.height = 256
+  const g = cv.getContext('2d')!
+
+  g.fillStyle = '#FFFFFF'
+  g.fillRect(0, 0, cv.width, cv.height)
+
+  g.strokeStyle = '#111111'
+  g.lineWidth = 3
+
+  const drawPentagon = (cx: number, cy: number, r: number, fill: boolean) => {
+    g.beginPath()
+    for (let i = 0; i < 5; i++) {
+      const ang = (i * 2 * Math.PI) / 5 - Math.PI / 2
+      const x = cx + Math.cos(ang) * r
+      const y = cy + Math.sin(ang) * r
+      if (i === 0) g.moveTo(x, y)
+      else g.lineTo(x, y)
+    }
+    g.closePath()
+    if (fill) {
+      g.fillStyle = '#111111'
+      g.fill()
+    }
+    g.stroke()
+  }
+
+  const cols = 6
+  const rows = 3
+  const cellW = cv.width / cols
+  const cellH = cv.height / rows
+
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col <= cols; col++) {
+      const offsetX = row % 2 === 1 ? cellW * 0.5 : 0
+      const cx = col * cellW + offsetX
+      const cy = (row + 0.5) * cellH
+      drawPentagon(cx, cy, 22, true)
+      drawPentagon(cx, cy, 42, false)
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(cv)
+  tex.wrapS = THREE.RepeatWrapping
+  tex.wrapT = THREE.ClampToEdgeWrapping
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
 }
 
 // ── Texture rete a maglia nera ─────────────────────────────
@@ -1129,7 +1188,7 @@ function withOutline(mesh: THREE.Mesh, thickness = 1.07) {
   return wrap
 }
 
-// ── Omino provvisorio stile cartoon con contorno nero ─────
+// ── Omino provvisorio stile cartoon con contorno nero (senza racchetta) ─────
 function makeFallback(c: CharacterDef) {
   const group = new THREE.Group()
   const col = new THREE.MeshBasicMaterial({ color: c.color })
@@ -1156,20 +1215,16 @@ function makeFallback(c: CharacterDef) {
   cap.position.y = 1.98
   group.add(cap)
 
-  const arm = new THREE.Group()
-  arm.position.set(0.5, 1.3, 0)
-  const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.5, 8), dark)
-  handle.rotation.x = Math.PI / 2
-  handle.position.z = 0.3
-  const frame = withOutline(new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.035, 8, 20), white), 1.15)
-  frame.position.z = 0.7
-  frame.scale.set(0.85, 1.1, 1)
-  arm.add(handle, frame)
-  arm.rotation.x = -0.5
-  group.add(arm)
+  // Scarpino / gamba per il calcio
+  const leg = new THREE.Group()
+  leg.position.set(0.18, 0.55, 0)
+  const shoe = withOutline(new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.18, 0.38), dark), 1.12)
+  shoe.position.set(0, -0.45, 0.08)
+  leg.add(shoe)
+  group.add(leg)
 
   group.scale.setScalar(c.scale)
-  return { group, arm }
+  return { group, leg }
 }
 
 // ── Targhetta nome stile card neo-brutalista ──────────────

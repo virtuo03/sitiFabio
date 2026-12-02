@@ -20,7 +20,7 @@ if (!hasSupabase) {
     <div class="phone landing">
       <div>
         <span class="eyebrow">⚽ CALCIO TENNIS PARTY</span>
-        <h1 class="logo">Grand Slam<br /><span>Party</span></h1>
+        <h1 class="logo">UGOAL<br /><span>Party</span></h1>
         <p class="subtitle">Il telefono è il controller, la TV è il campo.</p>
       </div>
 

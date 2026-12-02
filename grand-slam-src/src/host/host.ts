@@ -74,8 +74,8 @@ export function startHost(root: HTMLElement) {
       <div class="lobby-card">
         <div class="lobby-header">
           <div>
-            <div class="eyebrow">🎾 Sala d'attesa</div>
-            <h1 class="logo small-logo">Grand Slam <span>Party</span></h1>
+            <div class="eyebrow">⚽ Sala d'attesa</div>
+            <h1 class="logo small-logo">U<span>GOAL</span></h1>
           </div>
           <p class="small">Vai su <b>${location.host}${basePath}</b> dal telefono</p>
         </div>

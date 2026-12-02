@@ -19,7 +19,7 @@ export function startController(root: HTMLElement, code: string) {
     root.innerHTML = `
       <div class="phone join">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem">
-          <h1 class="logo small-logo" style="margin:0">Grand Slam</h1>
+          <h1 class="logo small-logo" style="margin:0">UGOAL</h1>
           <div class="room-badge">Stanza <b>${code}</b></div>
         </div>
         <label class="field">Il tuo nome
@@ -171,7 +171,7 @@ export function startController(root: HTMLElement, code: string) {
 
         <!-- Zona principale: Sensore Wii + Touch Fallback -->
         <div class="zone swing wii-zone" id="swing">
-          <div class="shot-badge" id="shotBadge">🎾 PRONTO AL TIRO</div>
+          <div class="shot-badge" id="shotBadge">⚽ PRONTO AL TIRO</div>
           <b id="swingTitle">MUOVI E COLPISCI</b>
           <span class="meter" id="meter">In attesa del sensore…</span>
           <span class="hint" id="swingHint">
@@ -253,7 +253,7 @@ export function startController(root: HTMLElement, code: string) {
         navigator.vibrate?.([40, 50, 40])
         shotBadge.textContent = '🔥 SUPER CARICO! COLPISCI FORTE!'
       } else if (pct < 100 && wasReady) {
-        shotBadge.textContent = '🎾 PRONTO AL TIRO'
+        shotBadge.textContent = '⚽ PRONTO AL TIRO'
       }
       if (pct < 100 && armed === 'super') {
         armed = 'normal'
@@ -358,7 +358,7 @@ export function startController(root: HTMLElement, code: string) {
       setTimeout(() => {
         swing.classList.remove('hit')
         swingTitle.textContent = motionOn ? 'MUOVI E COLPISCI' : 'TOCCA O TRASCINA'
-        shotBadge.textContent = charge >= 1 ? '🔥 SUPER CARICO! COLPISCI FORTE!' : '🎾 PRONTO AL TIRO'
+        shotBadge.textContent = charge >= 1 ? '🔥 SUPER CARICO! COLPISCI FORTE!' : '⚽ PRONTO AL TIRO'
       }, 420)
     }
 

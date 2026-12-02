@@ -1,4 +1,4 @@
-# ⚽🎾 Grand Slam Party — Calcio Tennis Party
+# ⚽ UGOAL — Calcio Tennis Party
 
 Party game multiplayer di **calcio-tennis arcade** (1v1 o 2v2) per browser, pensato per essere giocato in salotto:
 - **La TV / PC** mostra il campo 3D, lo stadio animato e il tabellone segnapunti.

@@ -3,7 +3,7 @@ import type { Difficulty, MatchLength, ShotKind, StateMsg, Team } from '../net'
 
 export const COURT = { halfW: 4.1, halfL: 9, net: 0.95 }
 const G = 12
-const BALL_R = 0.12
+export const BALL_R = 0.21
 const REACH = 1.8
 const REACH_HUMAN = 1.65
 const BUFFER_S = 0.14
@@ -233,9 +233,9 @@ export class Game {
     return this.slowT > 0 ? SLOWMO_SCALE : 1
   }
 
-  /** Punti necessari per chiudere il game corrente: 7 nel Tie-break Lampo, 4 nei game classici. */
+  /** Punti necessari per chiudere il set corrente: 7 nel Tie-break Lampo, 5 nei set calcio-tennis. */
   private get targetPoints() {
-    return this.matchLength === 'blitz' ? 7 : 4
+    return this.matchLength === 'blitz' ? 7 : 5
   }
 
   /** Squadra che con il prossimo punto vince la partita (match point), se c'è. */
@@ -324,18 +324,18 @@ export class Game {
     this.lastKind = kind
     this.lastPerfect = isPerfect
     if (isServe) {
-      this.shotFeedback = 'Servizio!'
+      this.shotFeedback = 'Calcio d’inizio!'
     } else if (kind === 'super') {
-      this.shotFeedback = 'SUPER TIRO! 🔥'
+      this.shotFeedback = 'UGOAL SHOT! 🔥'
       this.hitStop = 0.12
     } else if (kind === 'smash') {
-      this.shotFeedback = isPerfect ? 'SMASH PERFETTO! 💥' : 'SMASH! 💥'
+      this.shotFeedback = isPerfect ? 'ROVESCIATA PERFETTA! 💥' : 'SCHIACCIATA! 💥'
       this.hitStop = 0.07
     } else if (kind === 'lob') {
       this.shotFeedback = isPerfect ? 'Pallonetto perfetto! 🌈' : 'Pallonetto 🌈'
       if (isPerfect) this.hitStop = 0.04
     } else if (kind === 'drop') {
-      this.shotFeedback = isPerfect ? 'Smorzata perfetta! 🪶' : 'Smorzata 🪶'
+      this.shotFeedback = isPerfect ? 'Stop morbido perfetto! 🪶' : 'Stop morbido 🪶'
       if (isPerfect) this.hitStop = 0.04
     } else if (isPerfect) {
       this.shotFeedback = 'PERFETTO! ⚡'
@@ -477,7 +477,7 @@ export class Game {
     this.powerup = null
     for (const q of this.teamPlayers(other(team))) q.charge = Math.min(1, q.charge + COMEBACK_CHARGE)
 
-    // Nel Tie-break Lampo (a 7 punti) il servizio gira ogni 2 punti (dopo il primo)
+    // Nel Tie-break Lampo (a 7 punti) la battuta gira ogni 2 punti (dopo il primo)
     if (this.matchLength === 'blitz') {
       const totalPts = this.points.A + this.points.B
       if (totalPts % 2 === 1) {
@@ -503,7 +503,7 @@ export class Game {
         this.onChange?.()
         return
       }
-      this.message = `Game squadra ${name}`
+      this.message = `Set squadra ${name}!`
     } else {
       this.message = `${reason} Punto ${name}`
     }
@@ -785,18 +785,8 @@ export class Game {
   }
 
   scoreText(): [string, string] {
-    const a = this.points.A
-    const b = this.points.B
-    // Nel Tie-break Lampo (7 punti) si mostrano i numeri diretti (1, 2, 3...)
-    if (this.matchLength === 'blitz') {
-      return [String(a), String(b)]
-    }
-    const names = ['0', '15', '30', '40']
-    if (a >= 3 && b >= 3) {
-      if (a === b) return ['40', '40']
-      return a > b ? ['Adv', '40'] : ['40', 'Adv']
-    }
-    return [names[Math.min(a, 3)], names[Math.min(b, 3)]]
+    // Punteggio numerico diretto da calcio-tennis (0, 1, 2, 3...)
+    return [String(this.points.A), String(this.points.B)]
   }
 
   stateMsg(): StateMsg {

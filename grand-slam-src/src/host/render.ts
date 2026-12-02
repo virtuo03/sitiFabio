@@ -115,6 +115,8 @@ interface PlayerView {
   label: THREE.Sprite
   ring: THREE.Mesh
   charged: boolean
+  animHold: number // tempo minimo prima di cambiare idle<->run
+  runScale: number
 }
 
 export class View {
@@ -714,7 +716,7 @@ export class View {
     body.add(fb.group)
     this.scene.add(root)
 
-    const v: PlayerView = { root, body, leg: fb.leg, fallback: fb.group, mixer: null, actions: {}, current: null, label, ring, charged: false }
+    const v: PlayerView = { root, body, leg: fb.leg, fallback: fb.group, mixer: null, actions: {}, current: null, label, ring, charged: false, animHold: 0, runScale: 1 }
     this.views.set(p.id, v)
 
     Promise.all([
@@ -987,7 +989,7 @@ export class View {
       const animDt = game.hitStop > 0 ? 0 : dt
       for (const p of game.players) {
         const v = this.views.get(p.id)
-        if (v) this.updatePlayer(v, p)
+        if (v) this.updatePlayer(v, p, animDt)
         if (v?.mixer) v.mixer.update(animDt)
       }
       const b = game.ball
@@ -1051,7 +1053,7 @@ export class View {
     this.renderer.render(this.scene, this.camera)
   }
 
-  private updatePlayer(v: PlayerView, p: GPlayer) {
+  private updatePlayer(v: PlayerView, p: GPlayer, dt: number) {
     v.root.position.set(p.x, 0, p.z)
     const charged = p.charge >= 1
     if (charged !== v.charged) {
@@ -1062,14 +1064,20 @@ export class View {
     if (charged) v.ring.scale.setScalar(1 + Math.abs(Math.sin(this.clock * 8)) * 0.18)
     v.body.rotation.y = p.team === 'A' ? Math.PI : 0
 
-    // Isteresi sull'animazione: entra in corsa sopra 1.1 m/s, esce sotto 0.45 m/s
+    // Isteresi sull'animazione: entra in corsa sopra 1.1 m/s, esce sotto 0.45 m/s,
+    // e dopo ogni cambio idle<->run si resta nello stato almeno 0.3 s (niente flicker).
+    v.animHold = Math.max(0, v.animHold - dt)
     const isRunning = v.current === 'run'
-    const moving = isRunning ? p.speed > 0.45 : p.speed > 1.1
+    let moving = isRunning ? p.speed > 0.45 : p.speed > 1.1
+    if (v.animHold > 0 && (v.current === 'run' || v.current === 'idle')) moving = isRunning
     const want: 'idle' | 'run' | 'swing' = p.swingT > 0 && v.actions.swing ? 'swing' : moving ? 'run' : 'idle'
+    if (want !== v.current && (want === 'idle' || want === 'run') && (v.current === 'idle' || v.current === 'run')) v.animHold = 0.3
 
     if (v.mixer) {
       if (want === 'run' && v.actions.run) {
-        v.actions.run.timeScale = Math.max(0.65, Math.min(1.25, p.speed / (p.char.speed * 0.75)))
+        const target = Math.max(0.65, Math.min(1.25, p.speed / (p.char.speed * 0.75)))
+        v.runScale += (target - v.runScale) * (1 - Math.exp(-dt * 6))
+        v.actions.run.timeScale = v.runScale
       }
 
       if (want !== v.current) {

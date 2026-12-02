@@ -69,6 +69,8 @@ export interface GPlayer {
   reactT: number
   jx: number
   jz: number
+  tx: number // bersaglio di movimento filtrato (anti-scatti)
+  tz: number
   queued: { aim: number; power: number; t: number; shot: ShotKind } | null
 }
 
@@ -117,6 +119,10 @@ export interface HumanSeat {
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
 const rand = (a: number, b: number) => a + Math.random() * (b - a)
+const smooth01 = (t: number) => {
+  const c = Math.max(0, Math.min(1, t))
+  return c * c * (3 - 2 * c)
+}
 const other = (t: Team): Team => (t === 'A' ? 'B' : 'A')
 const SHOT_REQUESTS: ShotKind[] = ['normal', 'lob', 'drop', 'super']
 
@@ -203,6 +209,8 @@ export class Game {
       reactT: 0,
       jx: 0,
       jz: 0,
+      tx: 0,
+      tz: 0,
       queued: null,
     }
   }
@@ -559,7 +567,7 @@ export class Game {
         }
       }
 
-      this.autoMove(p)
+      this.autoMove(p, dt)
 
       const len = Math.hypot(p.inX, p.inY)
       const k = len > 1 ? 1 / len : 1
@@ -713,7 +721,7 @@ export class Game {
     return { aim, power, shot }
   }
 
-  private autoMove(p: GPlayer) {
+  private autoMove(p: GPlayer, dt: number) {
     const b = this.ball
     const mates = this.teamPlayers(p.team)
     const idx = mates.findIndex((m) => m.id === p.id)
@@ -755,7 +763,9 @@ export class Game {
       }
 
       if (isChaser) {
-        const sideOffset = p.x >= landX ? 0.55 : -0.55
+        // Continuo: prima era un +/-0.55 che cambiava segno quando p.x incrociava landX
+        // e faceva oscillare il bersaglio di 1.1 m tra un frame e l'altro.
+        const sideOffset = clamp(p.x - landX, -0.55, 0.55)
         tx = clamp(landX + sideOffset, -COURT.halfW - 1.2, COURT.halfW + 1.2)
         tz = p.team === 'A' ? clamp(landZ + 0.4, 2.2, 10.2) : clamp(landZ - 0.4, -10.2, -2.2)
       }
@@ -778,10 +788,30 @@ export class Game {
       }
     }
 
-    const dx = tx - p.x
-    const dz = tz - p.z
-    p.inX = Math.abs(dx) < 0.12 ? 0 : clamp(dx * 2.5, -1, 1)
-    p.inY = Math.abs(dz) < 0.12 ? 0 : clamp(-dz * 2.5, -1, 1)
+    // Filtra il bersaglio: la previsione di atterraggio cambia ogni frame
+    // (e per i bot ha anche il jitter), quindi lo si segue con una media esponenziale.
+    // Al cambio di bersaglio grande (es. nuovo punto/servizio) si aggancia subito.
+    const jump = Math.hypot(tx - p.tx, tz - p.tz)
+    if (jump > 4 || this.phase !== 'rally') {
+      p.tx = tx
+      p.tz = tz
+    } else {
+      const a = 1 - Math.exp(-dt * 9)
+      p.tx += (tx - p.tx) * a
+      p.tz += (tz - p.tz) * a
+    }
+
+    const dx = p.tx - p.x
+    const dz = p.tz - p.z
+    const dist = Math.hypot(dx, dz)
+    // Rampa morbida all'arrivo, senza zona morta a scalino (prima 0.12 -> 0 di colpo)
+    const mag = clamp(dist * 2.5, 0, 1) * smooth01((dist - 0.03) / 0.17)
+    const wantX = dist > 1e-4 ? (dx / dist) * mag : 0
+    const wantY = dist > 1e-4 ? (-dz / dist) * mag : 0
+    // Limita la variazione dell'input: niente start/stop bruschi
+    const maxStep = dt * 7
+    p.inX += clamp(wantX - p.inX, -maxStep, maxStep)
+    p.inY += clamp(wantY - p.inY, -maxStep, maxStep)
   }
 
   scoreText(): [string, string] {

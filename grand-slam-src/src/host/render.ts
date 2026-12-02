@@ -177,7 +177,12 @@ export class View {
   private renderer: THREE.WebGLRenderer
   private scene = new THREE.Scene()
   private camera = new THREE.PerspectiveCamera(42, 16 / 9, 0.1, 200)
+  private cameraB = new THREE.PerspectiveCamera(42, 8 / 9, 0.1, 200)
   private baseCamPos = new THREE.Vector3(0, 14.2, 20.5)
+  private splitCamPosA = new THREE.Vector3(0, 12.6, 19.2)
+  private splitCamPosB = new THREE.Vector3(0, 12.6, -19.2)
+  private viewW = innerWidth
+  private viewH = innerHeight
   private ball: THREE.Group
   private ballCore: THREE.Mesh
   private ballShadow: THREE.Mesh
@@ -378,6 +383,8 @@ export class View {
   private resize() {
     const w = this.host.clientWidth || innerWidth
     const h = this.host.clientHeight || innerHeight
+    this.viewW = w
+    this.viewH = h
     this.renderer.setSize(w, h)
     this.camera.aspect = w / h
     const back = Math.max(1, 1.78 / this.camera.aspect)
@@ -385,6 +392,15 @@ export class View {
     this.camera.position.copy(this.baseCamPos)
     this.camera.lookAt(0, 0.7, -0.4)
     this.camera.updateProjectionMatrix()
+
+    const halfAspect = Math.max(0.4, (w * 0.5) / h)
+    const splitBack = Math.max(1, 1.08 / halfAspect)
+    this.splitCamPosA.set(0, 12.6 * splitBack, 19.2 * splitBack)
+    this.splitCamPosB.set(0, 12.6 * splitBack, -19.2 * splitBack)
+    this.cameraB.aspect = halfAspect
+    this.cameraB.position.copy(this.splitCamPosB)
+    this.cameraB.lookAt(0, 0.7, 0.4)
+    this.cameraB.updateProjectionMatrix()
   }
 
   private buildCourt() {
@@ -695,13 +711,13 @@ export class View {
 
     if (!game) {
       g.fillStyle = '#B8F246'
-      g.font = '400 64px "Anton", "Arial Black", sans-serif'
+      g.font = '800 66px "Barlow Condensed", "Arial Black", sans-serif'
       g.textAlign = 'center'
       g.textBaseline = 'middle'
       g.fillText('UGOAL', cv.width / 2, cv.height / 2 - 14)
 
       g.fillStyle = '#FFFFFF'
-      g.font = '700 22px "Space Grotesk", sans-serif'
+      g.font = '700 22px "Archivo", sans-serif'
       g.fillText('IN ATTESA DEI GIOCATORI IN CAMPO', cv.width / 2, cv.height / 2 + 38)
       this.scoreboardTex.needsUpdate = true
       return
@@ -710,7 +726,7 @@ export class View {
     const [pa, pb] = game.scoreText()
 
     g.fillStyle = '#9E9A90'
-    g.font = '700 18px "Space Grotesk", sans-serif'
+    g.font = '700 18px "Archivo", sans-serif'
     g.textAlign = 'center'
     g.fillText('SET', 435, 34)
     g.fillText('PUNTI', 555, 34)
@@ -720,7 +736,7 @@ export class View {
       g.fillRect(26, y - 26, 14, 52)
 
       g.fillStyle = '#FFFFFF'
-      g.font = '400 34px "Anton", "Arial Black", sans-serif'
+      g.font = '800 36px "Barlow Condensed", "Arial Black", sans-serif'
       g.textAlign = 'left'
       g.textBaseline = 'middle'
       g.fillText(`${label}${serving ? '  ●' : ''}`, 54, y + 2)
@@ -731,7 +747,7 @@ export class View {
       g.textAlign = 'center'
       g.fillText(String(games), 435, y + 2)
 
-      g.fillStyle = '#B8F246'
+      g.fillStyle = '#ffffff'
       g.fillRect(500, y - 25, 110, 50)
       g.fillStyle = '#111111'
       g.fillText(pts, 555, y + 2)
@@ -742,12 +758,12 @@ export class View {
 
     if (game.message) {
       g.fillStyle = '#FFE047'
-      g.font = '400 24px "Anton", "Arial Black", sans-serif'
+      g.font = '800 26px "Barlow Condensed", "Arial Black", sans-serif'
       g.textAlign = 'center'
       g.fillText(game.message.toUpperCase(), cv.width / 2, 202)
     } else if (game.matchPoint()) {
       g.fillStyle = '#FF6B57'
-      g.font = '400 24px "Anton", "Arial Black", sans-serif'
+      g.font = '800 26px "Barlow Condensed", "Arial Black", sans-serif'
       g.textAlign = 'center'
       g.fillText('MATCH POINT', cv.width / 2, 202)
     }
@@ -977,7 +993,7 @@ export class View {
           phase: prev?.phase ?? (team === 'A' ? 0 : Math.PI) + idx * 1.4,
         })
         const v = this.views.get(p.id)!
-        ;(v.ring.material as THREE.MeshBasicMaterial).color.setHex(TEAM_COLOR[team])
+          ; (v.ring.material as THREE.MeshBasicMaterial).color.setHex(TEAM_COLOR[team])
       })
     }
   }
@@ -1079,7 +1095,7 @@ export class View {
       pt.life += dt
       if (pt.life >= pt.maxLife) {
         this.scene.remove(pt.mesh)
-        ;(pt.mesh.material as THREE.Material).dispose()
+          ; (pt.mesh.material as THREE.Material).dispose()
         this.particles.splice(i, 1)
         continue
       }
@@ -1090,26 +1106,25 @@ export class View {
 
       const k = 1 - pt.life / pt.maxLife
       pt.mesh.scale.setScalar(k)
-      ;(pt.mesh.material as THREE.MeshBasicMaterial).opacity = k
+        ; (pt.mesh.material as THREE.MeshBasicMaterial).opacity = k
     }
   }
 
-  private updateCameraShake(dt: number) {
+  private getShakeOffset(): THREE.Vector3 {
+    if (this.shakeTime <= 0) return new THREE.Vector3()
+    const k = this.shakeTime / 0.16
+    const mag = this.shakeIntensity * k
+    return new THREE.Vector3(
+      (Math.random() - 0.5) * mag * 2,
+      (Math.random() - 0.5) * mag * 2,
+      (Math.random() - 0.5) * mag,
+    )
+  }
+
+  private stepShakeTimer(dt: number) {
     if (this.shakeTime > 0) {
       this.shakeTime = Math.max(0, this.shakeTime - dt)
-      const k = this.shakeTime / 0.16
-      const mag = this.shakeIntensity * k
-      this.camera.position.set(
-        this.baseCamPos.x + (Math.random() - 0.5) * mag * 2,
-        this.baseCamPos.y + (Math.random() - 0.5) * mag * 2,
-        this.baseCamPos.z + (Math.random() - 0.5) * mag,
-      )
-      if (this.shakeTime === 0) {
-        this.shakeIntensity = 0
-        this.camera.position.copy(this.baseCamPos)
-      }
-    } else {
-      this.camera.position.copy(this.baseCamPos)
+      if (this.shakeTime === 0) this.shakeIntensity = 0
     }
   }
 
@@ -1143,7 +1158,8 @@ export class View {
   render(game: Game | null, dt: number, realDt = dt) {
     this.clock += dt
     this.updateParticles(dt)
-    this.updateCameraShake(dt)
+    this.stepShakeTimer(dt)
+    const shake = this.getShakeOffset()
     this.updateCrowd(game, dt)
     this.drawScoreboard(game)
 
@@ -1173,7 +1189,7 @@ export class View {
 
       // Pallone infuocato sul super tiro (tinta arancio/giallo sulla texture)
       const fire = game.lastKind === 'super' && game.phase === 'rally'
-      ;(this.ballCore.material as THREE.MeshBasicMaterial).color.setHex(fire ? (Math.sin(this.clock * 40) > 0 ? 0xff7a1a : 0xffe047) : 0xffffff)
+        ; (this.ballCore.material as THREE.MeshBasicMaterial).color.setHex(fire ? (Math.sin(this.clock * 40) > 0 ? 0xff7a1a : 0xffe047) : 0xffffff)
       this.ball.scale.setScalar(fire ? 1.25 : 1)
 
       // stella bonus
@@ -1187,6 +1203,78 @@ export class View {
       // zoom sul punto decisivo (slow-mo): inquadra la palla
       const targetZoom = game.timeScale < 1 ? 1 : 0
       this.zoom += (targetZoom - this.zoom) * Math.min(1, realDt * 5)
+
+      if (game.splitScreen) {
+        // ── MODALITÀ SPLIT-SCREEN STILE WII (Sinistra = Blu, Destra = Rosso) ──
+        const halfAspect = Math.max(0.4, (this.viewW * 0.5) / this.viewH)
+        if (Math.abs(this.camera.aspect - halfAspect) > 0.001) {
+          this.camera.aspect = halfAspect
+          this.camera.updateProjectionMatrix()
+        }
+        if (Math.abs(this.cameraB.aspect - halfAspect) > 0.001) {
+          this.cameraB.aspect = halfAspect
+          this.cameraB.updateProjectionMatrix()
+        }
+
+        this.camera.position.copy(this.splitCamPosA).add(shake)
+        this.cameraB.position.copy(this.splitCamPosB).add(shake)
+
+        const lookA = new THREE.Vector3(0, 0.7, -0.4)
+        const lookB = new THREE.Vector3(0, 0.7, 0.4)
+
+        if (this.zoom > 0.002) {
+          const ballTarget = new THREE.Vector3(b.x, Math.max(b.y, 0.5), b.z)
+          lookA.lerp(ballTarget, 0.55 * this.zoom)
+          lookB.lerp(ballTarget, 0.55 * this.zoom)
+          const fov = 42 - 8 * this.zoom
+          if (Math.abs(this.camera.fov - fov) > 0.01) {
+            this.camera.fov = fov
+            this.camera.updateProjectionMatrix()
+            this.cameraB.fov = fov
+            this.cameraB.updateProjectionMatrix()
+          }
+          this.zoomActive = true
+        } else if (this.zoomActive) {
+          this.zoomActive = false
+          this.camera.fov = 42
+          this.camera.updateProjectionMatrix()
+          this.cameraB.fov = 42
+          this.cameraB.updateProjectionMatrix()
+        }
+
+        this.camera.lookAt(lookA)
+        this.cameraB.lookAt(lookB)
+
+        const w = this.viewW
+        const h = this.viewH
+        const halfW = Math.floor(w * 0.5)
+
+        this.renderer.setScissorTest(true)
+
+        // Metà sinistra: Squadra Blu (A)
+        this.renderer.setViewport(0, 0, halfW, h)
+        this.renderer.setScissor(0, 0, halfW, h)
+        this.renderer.render(this.scene, this.camera)
+
+        // Metà destra: Squadra Rossa (B)
+        this.renderer.setViewport(halfW, 0, w - halfW, h)
+        this.renderer.setScissor(halfW, 0, w - halfW, h)
+        this.renderer.render(this.scene, this.cameraB)
+
+        this.renderer.setScissorTest(false)
+        this.renderer.setViewport(0, 0, w, h)
+        return
+      }
+
+      // Ripristina l'aspect ratio intero in modalità singola / lobby
+      const fullAspect = this.viewW / this.viewH
+      if (Math.abs(this.camera.aspect - fullAspect) > 0.001) {
+        this.camera.aspect = fullAspect
+        this.camera.updateProjectionMatrix()
+      }
+
+      // ── MODALITÀ SCHERMO INTERO (1vCPU / 2vCPU) ───────────
+      this.camera.position.copy(this.baseCamPos).add(shake)
       if (this.zoom > 0.002) {
         const look = new THREE.Vector3(0, 0.7, -0.4).lerp(new THREE.Vector3(b.x, Math.max(b.y, 0.5), b.z), 0.55 * this.zoom)
         const fov = 42 - 8 * this.zoom
@@ -1203,6 +1291,7 @@ export class View {
         this.camera.lookAt(0, 0.7, -0.4)
       }
     } else {
+      this.camera.position.copy(this.baseCamPos).add(shake)
       // Personaggi sospesi ai lati della card in stile schermata selezione
       this.camera.updateMatrixWorld()
       const dist = 10.5
@@ -1296,8 +1385,11 @@ export class View {
       this.updateTrail(this.ball.position, this.lobbyBallVy !== 0, 'normal', false, false)
       this.targetGroup.visible = false
       this.star.visible = false
-      ;(this.ballCore.material as THREE.MeshBasicMaterial).color.setHex(this.lobbyBallColor)
+        ; (this.ballCore.material as THREE.MeshBasicMaterial).color.setHex(this.lobbyBallColor)
     }
+
+    this.renderer.setScissorTest(false)
+    this.renderer.setViewport(0, 0, this.viewW, this.viewH)
     this.renderer.render(this.scene, this.camera)
   }
 
@@ -1310,7 +1402,7 @@ export class View {
     const charged = p.charge >= 1
     if (charged !== v.charged) {
       v.charged = charged
-      ;(v.ring.material as THREE.MeshBasicMaterial).color.setHex(charged ? 0xffe047 : TEAM_COLOR[p.team])
+        ; (v.ring.material as THREE.MeshBasicMaterial).color.setHex(charged ? 0xffe047 : TEAM_COLOR[p.team])
       if (!charged) v.ring.scale.setScalar(1)
     }
     if (charged) v.ring.scale.setScalar(1 + Math.abs(Math.sin(this.clock * 8)) * 0.18)
@@ -1438,18 +1530,23 @@ function makeBannerTexture(text: string, bg: string) {
   cv.width = 512
   cv.height = 100
   const g = cv.getContext('2d')!
-  g.fillStyle = bg
-  g.fillRect(0, 0, cv.width, cv.height)
-  g.strokeStyle = '#111111'
-  g.lineWidth = 10
-  g.strokeRect(5, 5, cv.width - 10, cv.height - 10)
-  g.fillStyle = '#111111'
-  g.font = '400 54px "Anton", "Arial Black", sans-serif'
-  g.textAlign = 'center'
-  g.textBaseline = 'middle'
-  g.fillText(text, cv.width / 2, cv.height / 2 + 3)
   const tex = new THREE.CanvasTexture(cv)
   tex.colorSpace = THREE.SRGBColorSpace
+  const draw = () => {
+    g.fillStyle = bg
+    g.fillRect(0, 0, cv.width, cv.height)
+    g.strokeStyle = '#111111'
+    g.lineWidth = 10
+    g.strokeRect(5, 5, cv.width - 10, cv.height - 10)
+    g.fillStyle = '#111111'
+    g.font = '800 56px "Barlow Condensed", "Arial Black", sans-serif'
+    g.textAlign = 'center'
+    g.textBaseline = 'middle'
+    g.fillText(text, cv.width / 2, cv.height / 2 + 3)
+    tex.needsUpdate = true
+  }
+  draw()
+  document.fonts?.ready.then(draw)
   return tex
 }
 
@@ -1531,7 +1628,7 @@ function makeLabel(text: string, color: number) {
     g.stroke()
 
     g.fillStyle = '#111111'
-    g.font = '400 34px "Anton", "Arial Black", sans-serif'
+    g.font = '800 36px "Barlow Condensed", "Arial Black", sans-serif'
     g.textAlign = 'center'
     g.textBaseline = 'middle'
     g.fillText(text.toUpperCase().slice(0, 12), 164, 41)

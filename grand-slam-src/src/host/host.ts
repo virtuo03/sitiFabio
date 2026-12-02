@@ -73,6 +73,11 @@ export function startHost(root: HTMLElement) {
       </div>
     </div>
     <div id="hud" class="hidden">
+      <div id="splitOverlay" class="split-overlay hidden">
+        <div class="split-divider"></div>
+        <div class="split-tag team-a">SQUADRA BLU</div>
+        <div class="split-tag team-b">SQUADRA ROSSA</div>
+      </div>
       <div class="board">
         <div class="brow a"><span class="tn" id="nA"></span><b id="gA">0</b><b id="pA">0</b></div>
         <div class="brow b"><span class="tn" id="nB"></span><b id="gB">0</b><b id="pB">0</b></div>
@@ -421,6 +426,8 @@ export function startHost(root: HTMLElement) {
       matchLength,
     )
     game.players.forEach((p) => view.addPlayer(p))
+    $('hud').classList.toggle('split-screen', game.splitScreen)
+    $('splitOverlay').classList.toggle('hidden', !game.splitScreen)
     sound.play('whistle', 0.8)
     let prevPhase: Game['phase'] = 'serve'
     let prevMatchPoint: ReturnType<Game['matchPoint']> = null
@@ -501,6 +508,8 @@ export function startHost(root: HTMLElement) {
     $('shotCallout').classList.add('hidden')
     $('summaryOverlay').classList.add('hidden')
     $('hud').classList.add('hidden')
+    $('hud').classList.remove('split-screen')
+    $('splitOverlay').classList.add('hidden')
     $('lobby').classList.remove('hidden')
     $('lobbySettings').classList.remove('hidden')
     roster = computeRoster()
@@ -580,14 +589,14 @@ function createLoadingOverlay() {
     st.id = 'ugoal-loading-style'
     st.textContent = `
       .ugoal-loading{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;
-        background:#B8F246;transition:opacity .3s ease}
+        background:#00B4EB;transition:opacity .3s ease}
       .ugoal-loading.out{opacity:0;pointer-events:none}
       .ugoal-loading-card{background:#fff;border:4px solid #000;box-shadow:8px 8px 0 #000;padding:28px 36px;
         width:min(420px,86vw);text-align:center;font-family:'Unbounded','Nunito',system-ui,sans-serif}
       .ugoal-loading-title{font-size:34px;font-weight:800;letter-spacing:.02em;color:#000}
       .ugoal-loading-sub{margin:6px 0 18px;font-size:13px;font-weight:700;color:#000}
       .ugoal-loading-bar{height:24px;border:4px solid #000;background:#fff;overflow:hidden}
-      .ugoal-loading-bar i{display:block;height:100%;width:0%;background:#FFE047;border-right:4px solid #000;
+      .ugoal-loading-bar i{display:block;height:100%;width:0%;background:#7A28CB;border-right:4px solid #000;
         transition:width .25s ease}
       .ugoal-loading-pct{margin-top:10px;font-size:13px;font-weight:800;color:#000}`
     document.head.appendChild(st)

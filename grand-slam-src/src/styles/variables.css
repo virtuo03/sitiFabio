@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Anton&family=Space+Grotesk:wght@500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700&display=swap');
 
 :root {
   --bg: #EFECE6;
@@ -7,16 +7,15 @@
   --ink: #111111;
   --ink-muted: #5A5751;
   --court: #2f6fd6;
-  --clay: #FFE047;
+  --clay: #FFFF01;
   --clay-dark: #111111;
-  --ball: #B8F246;
+  --ball: #FFB114;
   --ball-dark: #111111;
   --blue: #6EE2FF;
-  --red: #FF6B57;
+  --red: #F0282D;
   --border: 2px solid #111111;
   --shadow-hard: 4px 4px 0px #111111;
   --shadow-hard-lg: 7px 7px 0px #111111;
-  --display: 'Anton', Impact, sans-serif;
-  --body: 'Space Grotesk', -apple-system, BlinkMacSystemFont, sans-serif;
+  --display: 'Barlow Condensed', Impact, sans-serif;
+  --body: 'Archivo', -apple-system, BlinkMacSystemFont, sans-serif;
 }
-

@@ -242,6 +242,52 @@
   z-index: 3;
 }
 
+/* ── SPLIT-SCREEN STILE WII (2 / 4 GIOCATORI UMANI) ──────── */
+.split-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+
+.split-divider {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 6px;
+  transform: translateX(-50%);
+  background: var(--ink);
+}
+
+.split-tag {
+  position: absolute;
+  top: 1.2rem;
+  font-family: var(--display);
+  font-size: 1.1rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 0.3rem 0.9rem;
+  border-radius: 999px;
+  border: 2.5px solid var(--ink);
+  box-shadow: 3px 3px 0 var(--ink);
+  color: var(--ink);
+}
+
+.split-tag.team-a {
+  left: 1.2rem;
+  background: var(--blue);
+}
+
+.split-tag.team-b {
+  right: 7.4rem;
+  background: var(--red);
+}
+
+#hud.split-screen .board {
+  left: 50%;
+  transform: translateX(-50%);
+}
+
 /* ── HUD TV: barre super TV-size, callout tiro & match point ── */
 .board {
   position: absolute;

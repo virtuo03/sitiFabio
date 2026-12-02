@@ -31,7 +31,8 @@ if (!hasSupabase) {
           <button class="btn alt">Entra</button>
         </form>
         <div class="divider">oppure</div>
-        <a class="btn full" href="#/host">Sulla TV: crea la stanza</a>
+        <span class="card-label">Vuoi creare una nuova stanza?</span>
+        <a class="btn full" href="#/host">Clicca qui dal PC/TV</a>
       </div>
     </div>`
   document.getElementById('f')!.addEventListener('submit', (e) => {

@@ -134,6 +134,7 @@ export class Game {
   games: Record<Team, number> = { A: 0, B: 0 }
   readonly matchLength: MatchLength
   readonly gamesToWin: number
+  readonly splitScreen: boolean
   server: Team = 'A'
   serverId = ''
   message = ''
@@ -174,6 +175,7 @@ export class Game {
   ) {
     this.matchLength = matchLength
     this.gamesToWin = GAMES_BY_LENGTH[matchLength]
+    this.splitScreen = humans.some((h) => h.team === 'A') && humans.some((h) => h.team === 'B')
     const level = (t: Team): Difficulty => (typeof cpu === 'string' ? cpu : cpu[t] ?? 'normal')
     for (const h of humans) {
       this.players.push(this.makePlayer(h.id, h.name, getChar(h.character), h.team, null))
@@ -262,19 +264,21 @@ export class Game {
     const p = this.players.find((q) => q.id === id)
     if (!p || p.cooldown > 0) return
     if (!SHOT_REQUESTS.includes(shot)) shot = 'normal'
+    // In split-screen la Squadra B guarda il campo ruotato di 180°: la sua destra corrisponde a -X
+    const worldAim = this.splitScreen && p.team === 'B' && !p.bot ? -aim : aim
     p.swingT = 0.35
-    p.swingSide = aim < 0 ? 1 : -1
+    p.swingSide = worldAim < 0 ? 1 : -1
     p.cooldown = 0.55
     this.onSwing?.(p)
 
     if (this.phase === 'serve') {
       if (p.id !== this.serverId) return
-      this.hit(p, aim, power, true, 'normal')
+      this.hit(p, worldAim, power, true, 'normal')
       this.phase = 'rally'
       this.onChange?.()
     } else if (this.phase === 'rally') {
-      if (!this.tryHit(p, aim, power, shot)) {
-        p.queued = { aim, power, t: BUFFER_S, shot }
+      if (!this.tryHit(p, worldAim, power, shot)) {
+        p.queued = { aim: worldAim, power, t: BUFFER_S, shot }
       } else {
         this.onChange?.()
       }

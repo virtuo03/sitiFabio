@@ -1,12 +1,18 @@
-/* ── LOBBY A 3 COLONNE: QR + ROSTER + TUTORIAL ANIMATO ─── */
+/* ── LOBBY A 3 COLONNE: QR + ROSTER + TUTORIAL & AVVIO ─── */
 .lobby-card {
-  width: min(76rem, 100%);
+  width: min(62rem, calc(100vw - 24rem));
 }
 
 .lobby-main {
-  grid-template-columns: 15.5rem 1fr 18.5rem;
-  gap: 1.6rem;
+  grid-template-columns: 14rem 1fr 16.5rem;
+  gap: 1.35rem;
   align-items: stretch;
+}
+
+@media (max-width: 1120px) {
+  .lobby-card {
+    width: min(66rem, 100%);
+  }
 }
 
 @media (max-width: 980px) {
@@ -16,36 +22,59 @@
   }
 }
 
-.lobby-options {
-  display: grid;
-  gap: 0.45rem;
-  margin-bottom: 0.85rem;
+/* Colonna unica destra: Tutorial + Avvia Partita */
+.lobby-action-col {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.85rem;
 }
 
-.lobby-options .cpu-pick {
+.lobby-start-box {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.lobby-start-box .small {
+  margin: 0;
+  text-align: center;
+  font-size: 0.74rem;
+  line-height: 1.25;
+}
+
+/* Impostazioni grandi nel box in alto a destra */
+.lobby-settings-box .cpu-pick {
   margin: 0;
 }
 
-.cpu-pick span {
-  min-width: 3.1rem;
+.lobby-settings-box .cpu-pick span {
+  min-width: 3.4rem;
+  font-size: 0.85rem;
 }
 
-.cpu-pick button small {
+.lobby-settings-box .cpu-pick button {
+  padding: 0.5rem 0.65rem;
+  font-size: 0.9rem;
+}
+
+.lobby-settings-box .cpu-pick button small {
   display: block;
-  font-size: 0.66rem;
+  font-size: 0.68rem;
   font-weight: 600;
   color: var(--ink-muted);
-  margin-top: 1px;
+  margin-top: 2px;
+  white-space: nowrap;
 }
 
 /* Box Tutorial Visivo Animato */
 .tut-card {
+  flex: 1;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 1.15rem;
+  padding: 0.95rem 1.05rem;
   border-radius: 22px;
-  background: var(--surface-alt);
+  background: rgba(247, 245, 240, 0.92);
   border: var(--border);
   box-shadow: var(--shadow-hard);
 }
@@ -89,8 +118,8 @@
 
 .tut-stage {
   position: relative;
-  height: 7.4rem;
-  margin: 0.7rem 0;
+  height: 5.4rem;
+  margin: 0.5rem 0;
   border-radius: 16px;
   border: 2px solid var(--ink);
   background: linear-gradient(180deg, #dff5ff 0%, #b8f246 76%, #9ad62d 76%);
@@ -100,13 +129,13 @@
 }
 
 .tut-phone {
-  width: 38px;
-  height: 66px;
+  width: 34px;
+  height: 58px;
   border-radius: 9px;
   border: 2.5px solid var(--ink);
   background: var(--surface);
   box-shadow: 3px 3px 0 var(--ink);
-  padding: 5px;
+  padding: 4px;
   transform-origin: bottom center;
 }
 
@@ -121,8 +150,8 @@
 .tut-ball {
   position: absolute;
   right: 1.3rem;
-  top: 1.1rem;
-  font-size: 1.35rem;
+  top: 0.9rem;
+  font-size: 1.25rem;
 }
 
 /* Animazioni delle 4 mosse */
@@ -202,16 +231,15 @@
 .tut-title {
   font-family: var(--display);
   font-weight: 400;
-  font-size: 1.35rem;
-  margin: 0 0 0.25rem;
+  font-size: 1.2rem;
+  margin: 0 0 0.2rem;
   letter-spacing: 0.02em;
   color: var(--ink);
 }
 
 .tut-desc {
   margin: 0;
-  font-size: 0.8rem;
-  line-height: 1.35;
+  font-size: 0.76rem;
+  line-height: 1.3;
   color: var(--ink-muted);
 }
-

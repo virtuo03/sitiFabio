@@ -43,6 +43,13 @@ interface CrowdMember {
   phase: number
 }
 
+interface LobbySlotInfo {
+  team: 'A' | 'B'
+  indexInTeam: number
+  teamCount: number
+  phase: number
+}
+
 /** Carica i GLB già usati dagli altri personaggi. */
 function loadGltf(url: string): Promise<GLTF | null> {
   let p = gltfCache.get(url)
@@ -159,6 +166,8 @@ interface PlayerView {
   current: AnimationKey | null
   label: THREE.Sprite
   ring: THREE.Mesh
+  ringOuter: THREE.Mesh
+  floatShadow: THREE.Mesh
   charged: boolean
   animHold: number // tempo minimo prima di cambiare idle<->run
   runScale: number
@@ -207,6 +216,14 @@ export class View {
   private shakeIntensity = 0
   private particles: Particle[] = []
   private particleGeo = new THREE.SphereGeometry(0.075, 8, 8)
+
+  // Stato animazione lobby (personaggi sospesi ai lati + palleggi)
+  private lobbyBallY = 3.2
+  private lobbyBallVy = 0
+  private lobbyBallColor = 0xffffff
+  private lobbyCheerT = 0
+  private lobbySwingT = new Map<string, number>()
+  private lobbySlots = new Map<string, LobbySlotInfo>()
 
   private views = new Map<string, PlayerView>()
   private clock = 0
@@ -760,6 +777,16 @@ export class View {
     ring.position.y = 0.025
     root.add(ring)
 
+    // Ombra sospesa sotto i piedi (usata nell'anteprima 3D della lobby)
+    const floatShadow = new THREE.Mesh(
+      new THREE.CircleGeometry(0.68, 28),
+      new THREE.MeshBasicMaterial({ color: 0x111111, transparent: true, opacity: 0.34 }),
+    )
+    floatShadow.rotation.x = -Math.PI / 2
+    floatShadow.position.y = -0.26
+    floatShadow.visible = false
+    root.add(floatShadow)
+
     const label = makeLabel(p.name, TEAM_COLOR[p.team])
     label.position.y = 2.75 * p.char.scale
     root.add(label)
@@ -768,7 +795,22 @@ export class View {
     body.add(fb.group)
     this.scene.add(root)
 
-    const v: PlayerView = { root, body, leg: fb.leg, fallback: fb.group, mixer: null, actions: {}, current: null, label, ring, charged: false, animHold: 0, runScale: 1 }
+    const v: PlayerView = {
+      root,
+      body,
+      leg: fb.leg,
+      fallback: fb.group,
+      mixer: null,
+      actions: {},
+      current: null,
+      label,
+      ring,
+      ringOuter,
+      floatShadow,
+      charged: false,
+      animHold: 0,
+      runScale: 1,
+    }
     this.views.set(p.id, v)
 
     Promise.all([
@@ -788,9 +830,6 @@ export class View {
           const mesh = o as THREE.Mesh
           mesh.frustumCulled = false
 
-          // Materiale illuminato (Lambert) per avere ombreggiatura morbida sul personaggio.
-          // Con una texture il colore resta bianco pieno (la mappa dà il colore);
-          // senza texture si usa il colore originale del materiale.
           const toLit = (m: THREE.Material | null) => {
             if (!m) return m
             const mat = m as THREE.MeshStandardMaterial
@@ -799,14 +838,12 @@ export class View {
 
             if (mat.map) {
               mat.map.colorSpace = THREE.SRGBColorSpace
-              // Evita il warning "no image data": la texture FBX può non essere ancora caricata
               if (mat.map.image) mat.map.needsUpdate = true
             }
 
             return new THREE.MeshLambertMaterial({
               color: mat.map ? new THREE.Color(0xffffff) : (mat.color ? mat.color.clone() : new THREE.Color(0xffffff)),
               map: mat.map ?? null,
-              // vertexColors solo senza mappa: con una texture spesso rende il modello nero
               vertexColors: Boolean(mesh.geometry?.attributes?.color) && !mat.map,
               transparent,
               opacity,
@@ -821,8 +858,6 @@ export class View {
         }
       })
 
-      // Alcuni FBX contengono luci proprie: ora che i materiali sono illuminati
-      // sovraesporrebbero il personaggio, quindi le rimuoviamo dal modello.
       const strayLights: THREE.Object3D[] = []
       model.traverse((o) => {
         if ((o as THREE.Light).isLight) strayLights.push(o)
@@ -888,7 +923,78 @@ export class View {
   clearPlayers() {
     for (const v of this.views.values()) this.scene.remove(v.root)
     this.views.clear()
+    this.lobbySwingT.clear()
+    this.lobbySlots.clear()
     this.trailPoints = []
+  }
+
+  /** Sincronizza i personaggi presenti in lobby sospesi ai lati dello schermo (Blu a sx, Rosso a dx) */
+  syncLobbyPlayers(players: { id: string; name: string; character: string; team: 'A' | 'B' }[]) {
+    const activeIds = new Set(players.map((p) => p.id))
+    for (const [id, v] of this.views.entries()) {
+      if (!activeIds.has(id)) {
+        this.scene.remove(v.root)
+        this.views.delete(id)
+        this.lobbySwingT.delete(id)
+        this.lobbySlots.delete(id)
+      }
+    }
+
+    const byTeam = { A: players.filter((p) => p.team === 'A'), B: players.filter((p) => p.team === 'B') }
+    for (const team of ['A', 'B'] as const) {
+      const list = byTeam[team]
+      list.forEach((p, idx) => {
+        if (!this.views.has(p.id)) {
+          this.addPlayer({
+            id: p.id,
+            name: p.name,
+            char: CHARACTERS.find((c) => c.id === p.character) ?? CHARACTERS[0],
+            team: p.team,
+            bot: false,
+            cpu: null,
+            x: 0,
+            z: 0,
+            speed: 0,
+            inX: 0,
+            inY: 0,
+            swingT: 0,
+            swingSide: 1,
+            cooldown: 0,
+            charge: 0,
+            reactT: 0,
+            jx: 0,
+            jz: 0,
+            tx: 0,
+            tz: 0,
+            queued: null,
+          })
+        }
+        const prev = this.lobbySlots.get(p.id)
+        this.lobbySlots.set(p.id, {
+          team,
+          indexInTeam: idx,
+          teamCount: list.length,
+          phase: prev?.phase ?? (team === 'A' ? 0 : Math.PI) + idx * 1.4,
+        })
+        const v = this.views.get(p.id)!
+        ;(v.ring.material as THREE.MeshBasicMaterial).color.setHex(TEAM_COLOR[team])
+      })
+    }
+  }
+
+  /** Trigger visivo quando un giocatore palleggia in lobby */
+  triggerLobbyJuggle(playerId: string, team: 'A' | 'B') {
+    this.lobbySwingT.set(playerId, 0.42)
+    // Salta più in alto per svettare bene sopra la lobby card centrale
+    this.lobbyBallVy = Math.min(11.5, Math.max(7.2, this.lobbyBallVy + 5.6))
+    this.lobbyBallColor = TEAM_COLOR[team]
+    this.lobbyCheerT = 1.2
+    this.spawnParticles(0, Math.max(this.lobbyBallY, 3.8), 0, TEAM_COLOR[team], 16, 5.2)
+
+    const v = this.views.get(playerId)
+    if (v) {
+      this.spawnParticles(v.root.position.x, v.root.position.y + 0.9, v.root.position.z, TEAM_COLOR[team], 12, 3.4)
+    }
   }
 
   private updateTrail(pos: THREE.Vector3, active: boolean, kind: ShotKind, perfect: boolean, isServe: boolean) {
@@ -973,7 +1079,7 @@ export class View {
       pt.life += dt
       if (pt.life >= pt.maxLife) {
         this.scene.remove(pt.mesh)
-          ; (pt.mesh.material as THREE.Material).dispose()
+        ;(pt.mesh.material as THREE.Material).dispose()
         this.particles.splice(i, 1)
         continue
       }
@@ -984,7 +1090,7 @@ export class View {
 
       const k = 1 - pt.life / pt.maxLife
       pt.mesh.scale.setScalar(k)
-        ; (pt.mesh.material as THREE.MeshBasicMaterial).opacity = k
+      ;(pt.mesh.material as THREE.MeshBasicMaterial).opacity = k
     }
   }
 
@@ -1007,9 +1113,10 @@ export class View {
     }
   }
 
-  private updateCrowd(game: Game | null) {
+  private updateCrowd(game: Game | null, dt = 0.016) {
     if (!this.crowdBodyMesh || !this.crowdHeadMesh || !this.crowdOutlineMesh) return
-    const cheering = game?.phase === 'point' || game?.phase === 'ended'
+    this.lobbyCheerT = Math.max(0, this.lobbyCheerT - dt)
+    const cheering = game?.phase === 'point' || game?.phase === 'ended' || this.lobbyCheerT > 0
     const freq = cheering ? 14 : 4.5
     const amp = cheering ? 0.22 : 0.05
 
@@ -1037,7 +1144,7 @@ export class View {
     this.clock += dt
     this.updateParticles(dt)
     this.updateCameraShake(dt)
-    this.updateCrowd(game)
+    this.updateCrowd(game, dt)
     this.drawScoreboard(game)
 
     if (game) {
@@ -1066,7 +1173,7 @@ export class View {
 
       // Pallone infuocato sul super tiro (tinta arancio/giallo sulla texture)
       const fire = game.lastKind === 'super' && game.phase === 'rally'
-        ; (this.ballCore.material as THREE.MeshBasicMaterial).color.setHex(fire ? (Math.sin(this.clock * 40) > 0 ? 0xff7a1a : 0xffe047) : 0xffffff)
+      ;(this.ballCore.material as THREE.MeshBasicMaterial).color.setHex(fire ? (Math.sin(this.clock * 40) > 0 ? 0xff7a1a : 0xffe047) : 0xffffff)
       this.ball.scale.setScalar(fire ? 1.25 : 1)
 
       // stella bonus
@@ -1096,24 +1203,114 @@ export class View {
         this.camera.lookAt(0, 0.7, -0.4)
       }
     } else {
-      this.ball.position.set(0, 1.2 + Math.sin(this.clock * 2) * 0.3, 0)
-      this.ballCore.rotation.y += dt * 1.2
-      this.ballShadow.position.set(0, 0.02, 0)
-      this.updateTrail(this.ball.position, false, 'normal', false, false)
+      // Personaggi sospesi ai lati della card in stile schermata selezione
+      this.camera.updateMatrixWorld()
+      const dist = 10.5
+      const halfVisH = Math.tan(THREE.MathUtils.degToRad(this.camera.fov * 0.5)) * dist
+      const halfVisW = halfVisH * this.camera.aspect
+      const sideX = Math.max(3.6, halfVisW * 0.70)
+
+      for (const [id, v] of this.views.entries()) {
+        const slot = this.lobbySlots.get(id)
+        if (!slot) continue
+
+        const st = Math.max(0, (this.lobbySwingT.get(id) ?? 0) - dt)
+        this.lobbySwingT.set(id, st)
+
+        const isBlue = slot.team === 'A'
+        const xSign = isBlue ? -1 : 1
+        // Se ci sono 2 giocatori nella stessa squadra, li impila in verticale ai lati
+        const yBase =
+          slot.teamCount === 1
+            ? -0.75
+            : slot.indexInTeam === 0
+              ? 0.55
+              : -2.05
+
+        const hover = Math.sin(this.clock * 2.6 + slot.phase) * 0.14
+        const kickLift = st > 0 ? Math.sin((1 - st / 0.42) * Math.PI) * 0.25 : 0
+
+        // Posizionamento in spazio camera così restano sempre ai lati della TV su qualsiasi aspect ratio
+        const worldPos = new THREE.Vector3(xSign * sideX, yBase + hover + kickLift, -dist)
+        this.camera.localToWorld(worldPos)
+        v.root.position.copy(worldPos)
+        v.root.scale.setScalar(0.95)
+
+        // Rende visibile l'ombra morbida sotto i piedi sospesi e scala in base all'altezza
+        v.floatShadow.visible = true
+        v.floatShadow.position.y = -0.24 - hover * 0.65 - kickLift * 0.7
+        const shadowScale = Math.max(0.65, 1.05 - (hover + kickLift) * 0.9)
+        v.floatShadow.scale.setScalar(shadowScale)
+        v.ring.position.y = -0.22 - hover * 0.65 - kickLift * 0.7
+        v.ringOuter.position.y = -0.225 - hover * 0.65 - kickLift * 0.7
+
+        // Orienta il personaggio verso lo spettatore, leggermente girato verso il centro dello schermo
+        v.body.rotation.y = (isBlue ? 0.34 : -0.34) + Math.sin(this.clock * 1.4 + slot.phase) * 0.08
+
+        const want: AnimationKey = st > 0 && v.actions.swing ? 'swing' : 'idle'
+        if (v.mixer) {
+          if (want !== v.current) {
+            const next = v.actions[want] ?? v.actions.idle
+            const prev = v.current ? v.actions[v.current] : undefined
+            if (next && next !== prev) {
+              next.reset().fadeIn(0.18).play()
+              prev?.fadeOut(0.18)
+            }
+            v.current = want
+          }
+          v.mixer.update(dt)
+        } else if (v.fallback) {
+          v.body.position.y = Math.abs(Math.sin(this.clock * 4)) * 0.03
+          if (v.leg) {
+            const k = st > 0 ? 1 - st / 0.42 : 0
+            v.leg.rotation.x = st > 0 ? Math.sin(k * Math.PI) * -1.4 : 0
+          }
+        }
+      }
+
+      // Posiziona la palla in alto al centro (nello spazio libero sopra la card della lobby)
+      if (this.lobbyBallVy !== 0 || this.lobbyBallY > 0.05) {
+        this.lobbyBallVy -= 11 * dt
+        this.lobbyBallY += this.lobbyBallVy * dt
+        if (this.lobbyBallY <= 0) {
+          this.lobbyBallY = 0
+          this.lobbyBallVy = Math.abs(this.lobbyBallVy) * 0.65
+          if (this.lobbyBallVy < 1.2) {
+            this.lobbyBallVy = 0
+            this.lobbyBallColor = 0xffffff
+          }
+        }
+        this.ballCore.rotation.x += dt * 5
+        this.ballCore.rotation.z -= dt * 3.5
+      } else {
+        this.ballCore.rotation.y += dt * 1.4
+      }
+
+      const idleBob = this.lobbyBallVy === 0 ? Math.sin(this.clock * 2.4) * 0.14 : 0
+      const ballWorldPos = new THREE.Vector3(0, 2.35 + this.lobbyBallY * 0.38 + idleBob, -dist)
+      this.camera.localToWorld(ballWorldPos)
+      this.ball.position.copy(ballWorldPos)
+      this.ball.scale.setScalar(1.35)
+
+      this.ballShadow.visible = false
+      this.updateTrail(this.ball.position, this.lobbyBallVy !== 0, 'normal', false, false)
       this.targetGroup.visible = false
       this.star.visible = false
-      this.ball.scale.setScalar(1)
-        ; (this.ballCore.material as THREE.MeshBasicMaterial).color.setHex(0xffffff)
+      ;(this.ballCore.material as THREE.MeshBasicMaterial).color.setHex(this.lobbyBallColor)
     }
     this.renderer.render(this.scene, this.camera)
   }
 
   private updatePlayer(v: PlayerView, p: GPlayer, dt: number) {
+    v.root.scale.setScalar(1)
+    v.floatShadow.visible = false
+    v.ring.position.y = 0.025
+    v.ringOuter.position.y = 0.02
     v.root.position.set(p.x, 0, p.z)
     const charged = p.charge >= 1
     if (charged !== v.charged) {
       v.charged = charged
-        ; (v.ring.material as THREE.MeshBasicMaterial).color.setHex(charged ? 0xffe047 : TEAM_COLOR[p.team])
+      ;(v.ring.material as THREE.MeshBasicMaterial).color.setHex(charged ? 0xffe047 : TEAM_COLOR[p.team])
       if (!charged) v.ring.scale.setScalar(1)
     }
     if (charged) v.ring.scale.setScalar(1 + Math.abs(Math.sin(this.clock * 8)) * 0.18)

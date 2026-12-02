@@ -86,12 +86,14 @@ export function startController(root: HTMLElement, code: string) {
 
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && joined) {
-      channel.track({ id, name, character, joinedAt }).catch(() => { })
-      navigator.wakeLock?.request('screen').catch(() => { })
+      channel.track({ id, name, character, joinedAt }).catch(() => {})
+      navigator.wakeLock?.request('screen').catch(() => {})
     }
   })
 
   // ── Schermata 2: lobby ───────────────────────────────────
+  let lobbyCleanup: (() => void) | null = null
+
   function route() {
     if (!joined) return
     const me = roster.players.find((p) => p.id === id)
@@ -99,13 +101,18 @@ export function startController(root: HTMLElement, code: string) {
     renderLobby()
   }
 
-  // Sostituisci renderLobby() in src/play/controller.ts:
   function renderLobby() {
     padCleanup?.()
     padCleanup = null
     padRefresh = null
+    lobbyCleanup?.()
+    lobbyCleanup = null
+
     const me = roster.players.find((p) => p.id === id)
     const full = !me && roster.players.length >= 4
+    const otherTeam = me?.team === 'A' ? 'B' : 'A'
+    const canSwitch = Boolean(me && roster.players.filter((p) => p.team === otherTeam).length < 2)
+
     const rows = roster.players
       .map(
         (p) =>
@@ -114,11 +121,18 @@ export function startController(root: HTMLElement, code: string) {
       .join('')
     root.innerHTML = `
       <div class="phone lobby-phone">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;margin-bottom:0.8rem">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;margin-bottom:0.6rem">
           <h1 class="logo small-logo" style="margin:0">Sei dentro!</h1>
           <div class="room-badge">Stanza <b>${code}</b></div>
         </div>
         <ul class="roster-list">${rows}</ul>
+        ${
+          me
+            ? `<button id="switchTeam" type="button" class="btn alt full" style="margin-bottom:0.6rem" ${canSwitch ? '' : 'disabled'}>
+                Cambia squadra ↔️ (Vai nei ${me.team === 'A' ? 'ROSSI' : 'BLU'})
+              </button>`
+            : ''
+        }
         ${full ? '<p class="small err">La stanza è piena: guardi la partita.</p>' : ''}
         <div class="cpu-pick" id="cpuPick" role="group" aria-label="Difficoltà CPU">
           <span>CPU</span>
@@ -128,11 +142,22 @@ export function startController(root: HTMLElement, code: string) {
           <span>Durata</span>
           ${MATCH_LENGTHS.map((m) => `<button type="button" data-length="${m.id}" class="${(roster.length ?? 'standard') === m.id ? 'sel' : ''}" ${me?.leader ? '' : 'disabled'}>${m.label}<small>${m.desc}</small></button>`).join('')}
         </div>
-        ${me?.leader
-        ? '<button id="start" class="btn full">Avvia partita</button><p class="small">Sei il primo: avvia quando siete tutti.</p>'
-        : '<p class="small">Aspetta che il primo giocatore avvii la partita.</p>'
-      }
+        ${
+          me
+            ? `<button id="juggleBtn" type="button" class="btn full" style="background:${me.team === 'A' ? '#6EE2FF' : '#FF6B57'};color:#111;margin:0.4rem 0 0.6rem;padding:1rem;font-size:1.05rem">
+                ⚽ PALLEGGIA / FAI IL TIFO!
+                <small style="display:block;font-weight:700;opacity:0.85;margin-top:2px">Tocca o agita il telefono per calciare in TV</small>
+              </button>`
+            : ''
+        }
+        ${
+          me?.leader
+            ? '<button id="start" class="btn full">Avvia partita</button><p class="small">Sei il primo: avvia quando siete tutti.</p>'
+            : '<p class="small">Aspetta che il primo giocatore avvii la partita.</p>'
+        }
       </div>`
+
+    root.querySelector('#switchTeam')?.addEventListener('click', () => send('switchTeam', { id }))
     root.querySelector('#start')?.addEventListener('click', () => send('start', { id }))
     root.querySelectorAll<HTMLElement>('#cpuPick button').forEach((b) =>
       b.addEventListener('click', () => send('cpu', { id, level: b.dataset.level as Difficulty })),
@@ -140,6 +165,37 @@ export function startController(root: HTMLElement, code: string) {
     root.querySelectorAll<HTMLElement>('#lenPick button').forEach((b) =>
       b.addEventListener('click', () => send('length', { id, length: b.dataset.length as MatchLength })),
     )
+
+    // Interazione palleggio / tifo (touch + sensore movimento)
+    const juggleBtn = root.querySelector<HTMLButtonElement>('#juggleBtn')
+    if (juggleBtn && me) {
+      let lastJuggle = 0
+      const doJuggle = () => {
+        const now = performance.now()
+        if (now - lastJuggle < 260) return
+        lastJuggle = now
+        send('juggle', { id })
+        navigator.vibrate?.(35)
+        juggleBtn.style.transform = 'translate(2px, 2px)'
+        setTimeout(() => {
+          juggleBtn.style.transform = ''
+        }, 110)
+      }
+
+      juggleBtn.addEventListener('pointerdown', doJuggle)
+
+      const onLobbyMotion = (e: DeviceMotionEvent) => {
+        const a = e.acceleration ?? e.accelerationIncludingGravity
+        if (!a) return
+        const mag = Math.hypot(a.x ?? 0, a.y ?? 0, a.z ?? 0)
+        // Soglia tarata per evitare falsi positivi con gravità inclusa (~9.8)
+        const threshold = e.acceleration ? 7.5 : 16.5
+        if (mag > threshold) doJuggle()
+      }
+
+      addEventListener('devicemotion', onLobbyMotion)
+      lobbyCleanup = () => removeEventListener('devicemotion', onLobbyMotion)
+    }
   }
 
   // ── Schermata 3: controller Wii-Motion & Touch Fallback ──
@@ -147,6 +203,8 @@ export function startController(root: HTMLElement, code: string) {
   let padRefresh: ((charge: number) => void) | null = null
 
   function renderPad(team: 'A' | 'B') {
+    lobbyCleanup?.()
+    lobbyCleanup = null
     if (root.querySelector('.pad')) return updatePadInfo()
     root.innerHTML = `
       <div class="pad wii-pad team-${team}">
@@ -586,7 +644,7 @@ export function startController(root: HTMLElement, code: string) {
     if (!DME.requestPermission) enableMotion()
     updateCalibrationUI()
 
-    navigator.wakeLock?.request('screen').catch(() => { })
+    navigator.wakeLock?.request('screen').catch(() => {})
 
     return () => {
       removeEventListener('devicemotion', onMotion)

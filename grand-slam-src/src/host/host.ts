@@ -58,7 +58,20 @@ export function startHost(root: HTMLElement) {
 
   root.innerHTML = `
     <div id="stage"></div>
-    <button id="muteBtn" class="chip" type="button" style="position:fixed;top:1.2rem;right:1.2rem;z-index:5;box-shadow:var(--shadow-hard)">🔊 Audio</button>
+    <div class="top-right-controls">
+      <button id="muteBtn" class="chip" type="button">🔊 Audio</button>
+      <div id="lobbySettings" class="lobby-settings-box">
+        <div class="settings-title">⚙️ Impostazioni</div>
+        <div class="cpu-pick" id="cpuPick" role="group" aria-label="Difficoltà CPU">
+          <span>CPU</span>
+          ${CPU_LEVELS.map((l) => `<button type="button" data-level="${l.id}">${l.label}</button>`).join('')}
+        </div>
+        <div class="cpu-pick" id="lenPick" role="group" aria-label="Durata partita">
+          <span>Durata</span>
+          ${MATCH_LENGTHS.map((m) => `<button type="button" data-length="${m.id}" title="${m.desc}">${m.label}<small>${m.desc}</small></button>`).join('')}
+        </div>
+      </div>
+    </div>
     <div id="hud" class="hidden">
       <div class="board">
         <div class="brow a"><span class="tn" id="nA"></span><b id="gA">0</b><b id="pA">0</b></div>
@@ -93,36 +106,31 @@ export function startHost(root: HTMLElement) {
           <div class="roster">
             <h2>Giocatori in campo</h2>
             <ul id="roster"></ul>
-            <div class="lobby-options">
-              <div class="cpu-pick" id="cpuPick" role="group" aria-label="Difficoltà CPU">
-                <span>CPU</span>
-                ${CPU_LEVELS.map((l) => `<button type="button" data-level="${l.id}">${l.label}</button>`).join('')}
-              </div>
-              <div class="cpu-pick" id="lenPick" role="group" aria-label="Durata partita">
-                <span>Durata</span>
-                ${MATCH_LENGTHS.map((m) => `<button type="button" data-length="${m.id}" title="${m.desc}">${m.label}<small>${m.desc}</small></button>`).join('')}
-              </div>
-            </div>
-            <button id="startBtn" class="btn full">Avvia partita</button>
-            <p class="small" id="hint">Con un solo giocatore affronti la CPU.</p>
           </div>
 
-          <!-- Box Tutorial Visivo Animato -->
-          <div class="tut-card" id="tutCard">
-            <div class="tut-top">
-              <span class="tut-badge" id="tutBadge">1 / 4 · TIRO BASE</span>
-              <div class="tut-dots" id="tutDots">
-                ${TUTORIAL_SLIDES.map((_, i) => `<button type="button" class="tut-dot${i === 0 ? ' active' : ''}" data-idx="${i}" aria-label="Mossa ${i + 1}"></button>`).join('')}
+          <div class="lobby-action-col">
+            <!-- Box Tutorial Visivo Animato -->
+            <div class="tut-card" id="tutCard">
+              <div class="tut-top">
+                <span class="tut-badge" id="tutBadge">1 / 4 · TIRO BASE</span>
+                <div class="tut-dots" id="tutDots">
+                  ${TUTORIAL_SLIDES.map((_, i) => `<button type="button" class="tut-dot${i === 0 ? ' active' : ''}" data-idx="${i}" aria-label="Mossa ${i + 1}"></button>`).join('')}
+                </div>
               </div>
-            </div>
-            <div class="tut-stage">
-              <div class="tut-phone anim-normal" id="tutPhone">
-                <div class="tut-screen"></div>
+              <div class="tut-stage">
+                <div class="tut-phone anim-normal" id="tutPhone">
+                  <div class="tut-screen"></div>
+                </div>
+                <div class="tut-ball" id="tutBall">⚽</div>
               </div>
-              <div class="tut-ball" id="tutBall">⚽</div>
+              <h3 class="tut-title" id="tutTitle">SWING ORIZZONTALE</h3>
+              <p class="tut-desc" id="tutDesc">Impugna il telefono piatto verso la TV e muovi il polso a destra o sinistra per mirare.</p>
             </div>
-            <h3 class="tut-title" id="tutTitle">SWING ORIZZONTALE</h3>
-            <p class="tut-desc" id="tutDesc">Impugna il telefono piatto verso la TV e muovi il polso a destra o sinistra per mirare.</p>
+
+            <div class="lobby-start-box">
+              <button id="startBtn" class="btn full">Avvia partita</button>
+              <p class="small" id="hint">Con un solo giocatore affronti la CPU.</p>
+            </div>
           </div>
         </div>
       </div>
@@ -187,6 +195,7 @@ export function startHost(root: HTMLElement) {
 
   let phase: 'lobby' | 'playing' = 'lobby'
   let roster: RosterPlayer[] = []
+  const teamOverrides = new Map<string, Team>()
   let game: Game | null = null
   let summaryShown = false
 
@@ -199,11 +208,31 @@ export function startHost(root: HTMLElement) {
       .map(([, metas]) => metas[0])
       .sort((a, b) => a.joinedAt - b.joinedAt)
       .slice(0, MAX_PLAYERS)
-    return list.map((p, i) => ({
-      ...p,
-      team: (i % 2 === 0 ? 'A' : 'B') as Team,
-      leader: i === 0,
-    }))
+
+    // Pulisce eventuali override di giocatori usciti
+    const presentIds = new Set(list.map((p) => p.id))
+    for (const key of teamOverrides.keys()) {
+      if (!presentIds.has(key)) teamOverrides.delete(key)
+    }
+
+    let countA = 0
+    let countB = 0
+    return list.map((p, i) => {
+      const preferred = teamOverrides.get(p.id)
+      let team: Team
+      if (preferred === 'A' && countA < 2) team = 'A'
+      else if (preferred === 'B' && countB < 2) team = 'B'
+      else team = countA <= countB ? 'A' : 'B'
+
+      if (team === 'A') countA++
+      else countB++
+
+      return {
+        ...p,
+        team,
+        leader: i === 0,
+      }
+    })
   }
 
   function sendRoster() {
@@ -228,6 +257,7 @@ export function startHost(root: HTMLElement) {
       }
       ul.appendChild(li)
     }
+    if (phase === 'lobby') view.syncLobbyPlayers(roster)
   }
 
   channel
@@ -239,6 +269,25 @@ export function startHost(root: HTMLElement) {
       sendRoster()
     })
     .on('broadcast', { event: 'swing' }, ({ payload }) => game?.swing(payload.id, payload.aim, payload.power, payload.shot as ShotKind))
+    .on('broadcast', { event: 'switchTeam' }, ({ payload }) => {
+      if (phase !== 'lobby') return
+      const me = roster.find((p) => p.id === payload.id)
+      if (!me) return
+      const target: Team = me.team === 'A' ? 'B' : 'A'
+      const targetCount = roster.filter((p) => p.team === target).length
+      if (targetCount >= 2) return
+      teamOverrides.set(me.id, target)
+      roster = computeRoster()
+      drawRoster()
+      sendRoster()
+    })
+    .on('broadcast', { event: 'juggle' }, ({ payload }) => {
+      if (phase !== 'lobby') return
+      const me = roster.find((p) => p.id === payload.id)
+      if (!me) return
+      sound.play('kick', 0.55)
+      view.triggerLobbyJuggle(me.id, me.team)
+    })
     .on('broadcast', { event: 'cpu' }, ({ payload }) => {
       if (phase === 'lobby' && roster[0]?.id === payload.id) setCpu(payload.level)
     })
@@ -437,6 +486,7 @@ export function startHost(root: HTMLElement) {
       channel.send({ type: 'broadcast', event: 'state', payload: game!.stateMsg() })
     }
     $('lobby').classList.add('hidden')
+    $('lobbySettings').classList.add('hidden')
     $('hud').classList.remove('hidden')
     drawHud()
     sendRoster()
@@ -452,6 +502,7 @@ export function startHost(root: HTMLElement) {
     $('summaryOverlay').classList.add('hidden')
     $('hud').classList.add('hidden')
     $('lobby').classList.remove('hidden')
+    $('lobbySettings').classList.remove('hidden')
     roster = computeRoster()
     drawRoster()
     sendRoster()

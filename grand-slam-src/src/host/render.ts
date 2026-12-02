@@ -6,6 +6,9 @@ import type { CharacterDef } from '../characters'
 import type { ShotKind } from '../net'
 import { BALL_R, COURT, type Game, type GPlayer } from './game'
 
+// Illuminazione dei personaggi: alza/abbassa per più o meno contrasto.
+const CHAR_LIGHT = { hemi: 2, sun: 1.2 }
+
 const TEAM_COLOR = { A: 0x6ee2ff, B: 0xff6b57 }
 const gltfCache = new Map<string, Promise<GLTF | null>>()
 const fbxCache = new Map<string, Promise<THREE.Group | null>>()
@@ -170,6 +173,14 @@ export class View {
     this.renderer = new THREE.WebGLRenderer({ antialias: true })
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
     host.appendChild(this.renderer.domElement)
+
+    // Luci per i personaggi (lo stadio usa MeshBasicMaterial e non ne è influenzato).
+    // Valori tarabili: in three r155+ servono intensità ~π per eguagliare il colore pieno.
+    const hemi = new THREE.HemisphereLight(0xffffff, 0xb9c98a, CHAR_LIGHT.hemi)
+    const sun = new THREE.DirectionalLight(0xfff4e0, CHAR_LIGHT.sun)
+    sun.position.set(-6, 12, 10)
+    this.scene.add(hemi, sun)
+    if (import.meta.env.DEV) (window as any).lights = { hemi, sun }
 
     // Sfondo carta grezza coordinato al CSS (#EFECE6)
     this.scene.background = new THREE.Color(0xefece6)
@@ -736,31 +747,25 @@ export class View {
           const mesh = o as THREE.Mesh
           mesh.frustumCulled = false
 
-          const toUnlit = (m: THREE.Material | null) => {
+          // Materiale illuminato (Lambert) per avere ombreggiatura morbida sul personaggio.
+          // Con una texture il colore resta bianco pieno (la mappa dà il colore);
+          // senza texture si usa il colore originale del materiale.
+          const toLit = (m: THREE.Material | null) => {
             if (!m) return m
             const mat = m as THREE.MeshStandardMaterial
             const transparent = mat.transparent && mat.opacity === 0 ? false : mat.transparent
             const opacity = mat.transparent && mat.opacity === 0 ? 1 : mat.opacity
 
-            // Se c'è una texture, usiamo bianco pieno così non scurisce i colori;
-            // altrimenti schiariamo leggermente il colore base per compensare l'assenza di luci
-            const brightness = 0.75
-
-            const baseColor = mat.map
-              ? new THREE.Color().setScalar(brightness)
-              : mat.color
-                ? mat.color.clone().multiplyScalar(brightness + 0.15)
-                : new THREE.Color().setScalar(brightness)
-
             if (mat.map) {
               mat.map.colorSpace = THREE.SRGBColorSpace
-              mat.map.needsUpdate = true
+              // Evita il warning "no image data": la texture FBX può non essere ancora caricata
+              if (mat.map.image) mat.map.needsUpdate = true
             }
 
-            return new THREE.MeshBasicMaterial({
-              color: baseColor,
+            return new THREE.MeshLambertMaterial({
+              color: mat.map ? new THREE.Color(0xffffff) : (mat.color ? mat.color.clone() : new THREE.Color(0xffffff)),
               map: mat.map ?? null,
-              // Disattiva vertexColors se non c'è una mappa di colori valida, spesso causa modelli neri nei GLB
+              // vertexColors solo senza mappa: con una texture spesso rende il modello nero
               vertexColors: Boolean(mesh.geometry?.attributes?.color) && !mat.map,
               transparent,
               opacity,
@@ -770,10 +775,19 @@ export class View {
           }
 
           mesh.material = Array.isArray(mesh.material)
-            ? (mesh.material.map(toUnlit) as THREE.Material[])
-            : (toUnlit(mesh.material) as THREE.Material)
+            ? (mesh.material.map(toLit) as THREE.Material[])
+            : (toLit(mesh.material) as THREE.Material)
         }
       })
+
+      // Alcuni FBX contengono luci proprie: ora che i materiali sono illuminati
+      // sovraesporrebbero il personaggio, quindi le rimuoviamo dal modello.
+      const strayLights: THREE.Object3D[] = []
+      model.traverse((o) => {
+        if ((o as THREE.Light).isLight) strayLights.push(o)
+      })
+      strayLights.forEach((l) => l.parent?.remove(l))
+      if (strayLights.length) console.warn(`[UGOAL] Rimosse ${strayLights.length} luci dal modello di ${p.char.name}`)
 
       model.updateMatrixWorld(true)
       const box = new THREE.Box3().setFromObject(model)

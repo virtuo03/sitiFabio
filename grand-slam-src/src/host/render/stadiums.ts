@@ -921,40 +921,51 @@ export class StadiumManager {
       inkBox(0.85, 0.16, 1.8, 0xc69249, px, 0.26, pz, 0.03)
     }
 
-    // 8. Grande gru portuale a portale sagomata sullo sfondo
-    const craneZ = -23.5
-    const craneX = -8.5
+    // 8. Grande gru portuale a portale sagomata sullo sfondo (inquadrata nella camera)
+    const craneZ = -13.5
+    const craneX = -13.2
     const craneColor = 0xff6b57
 
     // Gambe a portale
-    inkBox(0.65, 13.5, 0.65, craneColor, craneX - 4.2, 6.75, craneZ, 0.08)
-    inkBox(0.65, 13.5, 0.65, craneColor, craneX + 4.2, 6.75, craneZ, 0.08)
-    inkBox(0.65, 13.5, 0.65, craneColor, craneX - 4.2, 6.75, craneZ - 3.2, 0.08)
-    inkBox(0.65, 13.5, 0.65, craneColor, craneX + 4.2, 6.75, craneZ - 3.2, 0.08)
+    inkBox(0.55, 8.2, 0.55, craneColor, craneX - 2.6, 4.1, craneZ, 0.07)
+    inkBox(0.55, 8.2, 0.55, craneColor, craneX + 2.6, 4.1, craneZ, 0.07)
+    inkBox(0.55, 8.2, 0.55, craneColor, craneX - 2.6, 4.1, craneZ - 2.4, 0.07)
+    inkBox(0.55, 8.2, 0.55, craneColor, craneX + 2.6, 4.1, craneZ - 2.4, 0.07)
 
     // Traverse orizzontali
-    inkBox(9.6, 0.75, 0.7, craneColor, craneX, 8.8, craneZ, 0.08)
-    inkBox(9.6, 0.75, 0.7, craneColor, craneX, 8.8, craneZ - 3.2, 0.08)
+    inkBox(6.2, 0.58, 0.58, craneColor, craneX, 5.4, craneZ, 0.07)
+    inkBox(6.2, 0.58, 0.58, craneColor, craneX, 5.4, craneZ - 2.4, 0.07)
 
-    // Braccio principale sbalzato sopra l'area portuale
-    inkBox(24.5, 1.05, 1.2, craneColor, craneX + 5.2, 13.8, craneZ - 1.6, 0.09)
-    // Cabina operatore vetrata + contrappeso
-    inkBox(2.2, 1.6, 1.8, 0xffe047, craneX - 5.8, 13.5, craneZ - 1.6, 0.07)
-    inkBox(1.8, 1.4, 1.5, 0x6ee2ff, craneX + 3.2, 12.6, craneZ - 1.6, 0.06)
+    // Braccio principale sbalzato sopra il piazzale
+    inkBox(17.5, 0.82, 0.95, craneColor, craneX + 4.4, 8.4, craneZ - 1.2, 0.08)
+    // Contrappeso e cabina operatore
+    inkBox(1.8, 1.25, 1.4, 0xffe047, craneX - 3.6, 8.2, craneZ - 1.2, 0.06)
+    inkBox(1.4, 1.1, 1.2, 0x6ee2ff, craneX + 2.1, 7.45, craneZ - 1.2, 0.05)
 
     // Tiranti superiori (A-frame)
-    inkBox(0.45, 3.8, 0.45, 0x111111, craneX, 15.8, craneZ - 1.6, 0.03)
-    const tieLeft = inkBox(10.5, 0.22, 0.22, 0x111111, craneX - 4.8, 15.8, craneZ - 1.6, 0.02)
-    tieLeft.rotation.z = 0.34
-    const tieRight = inkBox(14.5, 0.22, 0.22, 0x111111, craneX + 6.8, 15.6, craneZ - 1.6, 0.02)
-    tieRight.rotation.z = -0.24
+    inkBox(0.38, 2.3, 0.38, 0x111111, craneX, 9.7, craneZ - 1.2, 0.03)
+    const tieLeft = inkBox(5.6, 0.18, 0.18, 0x111111, craneX - 2.4, 9.6, craneZ - 1.2, 0.02)
+    tieLeft.rotation.z = 0.38
+    const tieRight = inkBox(10.6, 0.18, 0.18, 0x111111, craneX + 5.1, 9.6, craneZ - 1.2, 0.02)
+    tieRight.rotation.z = -0.22
 
-    // Cavi + spreader + container sospeso in aria
-    const hookX = craneX + 13.2
-    inkBox(0.1, 4.4, 0.1, 0x111111, hookX - 1.2, 11.2, craneZ - 1.6, 0.02)
-    inkBox(0.1, 4.4, 0.1, 0x111111, hookX + 1.2, 11.2, craneZ - 1.6, 0.02)
-    inkBox(4.4, 0.3, 1.8, 0xffe047, hookX, 8.9, craneZ - 1.6, 0.05)
-    addContainer(0x6ee2ff, hookX, 3.15, craneZ - 1.6, Math.PI / 2, 4.6)
+    // Cavi + spreader + container sospeso in aria ben visibile
+    const hookX = craneX + 10.2
+    inkBox(0.09, 2.1, 0.09, 0x111111, hookX - 0.95, 7.1, craneZ - 1.2, 0.02)
+    inkBox(0.09, 2.1, 0.09, 0x111111, hookX + 0.95, 7.1, craneZ - 1.2, 0.02)
+    inkBox(3.4, 0.24, 1.4, 0xffe047, hookX, 6.0, craneZ - 1.2, 0.04)
+
+    const hangingMat = new THREE.MeshBasicMaterial({ color: 0x6ee2ff, map: ribTex })
+    const hangingBox = new THREE.Mesh(new THREE.BoxGeometry(1.65, 1.55, 3.6), hangingMat)
+    const hangingOut = new THREE.Mesh(
+      new THREE.BoxGeometry(1.73, 1.63, 3.68),
+      new THREE.MeshBasicMaterial({ color: 0x111111, side: THREE.BackSide }),
+    )
+    const hangingGroup = new THREE.Group()
+    hangingGroup.add(hangingBox, hangingOut)
+    hangingGroup.rotation.y = Math.PI / 2
+    hangingGroup.position.set(hookX, 5.1, craneZ - 1.2)
+    this.group.add(hangingGroup)
   }
 
   private buildCrowdInstances() {

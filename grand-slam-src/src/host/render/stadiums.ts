@@ -6,6 +6,8 @@ import {
   makeBuildingWindowsTexture,
   makeChainLinkTexture,
   makeCheckerboardTexture,
+  makeContainerTexture,
+  makeHazardStripeTexture,
   makeNetTexture,
   withOutline,
 } from './textures'
@@ -80,6 +82,8 @@ export class StadiumManager {
       this.buildRooftop()
     } else if (id === 'arcade') {
       this.buildArcade()
+    } else if (id === 'harbor') {
+      this.buildHarbor()
     } else {
       this.buildArena()
     }
@@ -713,6 +717,244 @@ export class StadiumManager {
       }
     }
     this.buildCrowdInstances()
+  }
+
+  // ── STADIO 4: PORTO / CONTAINER YARD (HARBOR) ───────────
+  private buildHarbor() {
+    // Cielo mattutino fresco (#D8ECF8)
+    this.scene.background = new THREE.Color(0xd8ecf8)
+    this.scene.fog = new THREE.Fog(0xd8ecf8, 56, 124)
+
+    const { flat, plane, inkBox, buildCourtLinesAndNet, buildScoreboardMesh } = this.createHelpers()
+    const totalW = COURT.halfW * 2 + 3.4
+    const totalL = COURT.halfL * 2 + 4.6
+
+    // 1. Piazzale in cemento industriale (#9CA3AF) + strisce di sicurezza cantiere
+    plane(76, 86, flat(0x9ca3af), -0.02, 0, -2)
+
+    const hazardTex = makeHazardStripeTexture()
+    const hazardMat = new THREE.MeshBasicMaterial({ map: hazardTex })
+    plane(totalW + 1.4, 0.42, hazardMat, -0.008, 0, -totalL / 2 - 0.55)
+    plane(totalW + 1.4, 0.42, hazardMat, -0.008, 0, totalL / 2 + 0.55)
+
+    // 2. Bordo giallo cantiere (#FFE047) e campo in resina blu elettrico (#3B82F6)
+    plane(totalW + 0.28, totalL + 0.28, flat(0x111111), -0.004, 0, 0)
+    plane(totalW, totalL, flat(0xffe047), 0.001, 0, 0)
+    plane(COURT.halfW * 2 + 0.22, COURT.halfL * 2 + 0.22, flat(0x111111), 0.004, 0, 0)
+    plane(COURT.halfW * 2, COURT.halfL * 2, flat(0x3b82f6), 0.008, 0, 0)
+
+    buildCourtLinesAndNet(0x111111, 0xffe047)
+
+    // 3. Rete di protezione da campetto di strada dietro il fondo e sui lati corti
+    const fenceH = 2.4
+    const halfFenceW = totalW / 2 + 0.45
+    const halfFenceL = totalL / 2 + 0.45
+    const fenceTex = makeChainLinkTexture()
+    const fenceMat = new THREE.MeshBasicMaterial({
+      map: fenceTex,
+      transparent: true,
+      side: THREE.DoubleSide,
+    })
+
+    const backFence = new THREE.Mesh(new THREE.PlaneGeometry(halfFenceW * 2, fenceH), fenceMat)
+    backFence.position.set(0, fenceH / 2, -halfFenceL)
+    this.group.add(backFence)
+
+    // Pali giallo cantiere della rete di protezione
+    for (let x = -halfFenceW; x <= halfFenceW + 0.01; x += halfFenceW / 2) {
+      inkBox(0.11, fenceH + 0.1, 0.11, 0xffe047, x, (fenceH + 0.1) / 2, -halfFenceL, 0.025)
+    }
+    inkBox(halfFenceW * 2 + 0.12, 0.09, 0.09, 0xffe047, 0, fenceH, -halfFenceL, 0.02)
+
+    // Striscioni street / portuali agganciati alla rete
+    const dockBanners = [
+      { text: 'HARBOR CUP', bg: '#FFE047', x: -3.6 },
+      { text: 'UGOAL DOCKS', bg: '#6EE2FF', x: 0 },
+      { text: 'STREET YARD', bg: '#FF6B57', x: 3.6 },
+    ]
+    for (const b of dockBanners) {
+      const panel = new THREE.Mesh(
+        new THREE.PlaneGeometry(3.2, 0.62),
+        new THREE.MeshBasicMaterial({ map: makeBannerTexture(b.text, b.bg) }),
+      )
+      panel.position.set(b.x, 0.56, -halfFenceL + 0.06)
+      this.group.add(panel)
+    }
+
+    // 4. Pile di container colorati (#FF6B57, #FFE047, #6EE2FF) impilati come tribune
+    const ribTex = makeContainerTexture()
+    const cW = 2.2
+    const cH = 2.15
+    const cL = 5.4
+
+    const addContainer = (
+      color: number,
+      x: number,
+      level: number,
+      z: number,
+      rotY = 0,
+      length = cL,
+    ) => {
+      const g = new THREE.Group()
+      const mat = new THREE.MeshBasicMaterial({ color, map: ribTex })
+      const box = new THREE.Mesh(new THREE.BoxGeometry(cW, cH, length), mat)
+      const out = new THREE.Mesh(
+        new THREE.BoxGeometry(cW + 0.09, cH + 0.09, length + 0.09),
+        new THREE.MeshBasicMaterial({ color: 0x111111, side: THREE.BackSide }),
+      )
+      // Rinforzi d'angolo neri tipici dei container ISO
+      const topTrim = new THREE.Mesh(new THREE.BoxGeometry(cW + 0.04, 0.12, length + 0.04), flat(0x111111))
+      topTrim.position.y = cH / 2 - 0.04
+      g.add(box, out, topTrim)
+      g.rotation.y = rotY
+      g.position.set(x, level * cH + cH / 2, z)
+      this.group.add(g)
+    }
+
+    const sideX = halfFenceW + 1.55
+    const outerSideX = sideX + cW + 0.25
+
+    // Lato sinistro (tribuna di container su 2 file sfalsate)
+    addContainer(0xff6b57, -sideX, 0, -4.4, 0, 5.2)
+    addContainer(0xffe047, -sideX, 0, 1.4, 0, 5.2)
+    addContainer(0x6ee2ff, -sideX, 1, -1.6, 0, 5.4) // container impilato al 2° piano
+    addContainer(0x6ee2ff, -outerSideX, 0, -2.5, 0, 5.6)
+    addContainer(0xff6b57, -outerSideX, 1, -2.5, 0, 5.6)
+    addContainer(0xffe047, -outerSideX, 0, 3.6, 0, 5.0)
+
+    // Lato destro (tribuna di container su 2 file sfalsate)
+    addContainer(0x6ee2ff, sideX, 0, -4.4, 0, 5.2)
+    addContainer(0xff6b57, sideX, 0, 1.4, 0, 5.2)
+    addContainer(0xffe047, sideX, 1, -1.6, 0, 5.4) // container impilato al 2° piano
+    addContainer(0xffe047, outerSideX, 0, -2.5, 0, 5.6)
+    addContainer(0x6ee2ff, outerSideX, 1, -2.5, 0, 5.6)
+    addContainer(0xff6b57, outerSideX, 0, 3.6, 0, 5.0)
+
+    // Fondo campo dietro la rete: container trasversali come muro di sfondo
+    const backZ = -halfFenceL - 1.55
+    addContainer(0xffe047, -5.6, 0, backZ, Math.PI / 2, 5.4)
+    addContainer(0x6ee2ff, 0, 0, backZ, Math.PI / 2, 5.4)
+    addContainer(0xff6b57, 5.6, 0, backZ, Math.PI / 2, 5.4)
+    addContainer(0xff6b57, -3.2, 1, backZ - 0.15, Math.PI / 2, 5.2)
+    addContainer(0xffe047, 3.2, 1, backZ - 0.15, Math.PI / 2, 5.2)
+
+    // 5. Spettatori da campetto di strada (a bordo campo e seduti/in piedi sopra i container!)
+    this.crowdData = []
+    // Spettatori dietro la rete di fondo
+    for (let sx = -halfFenceW + 0.9; sx <= halfFenceW - 0.9; sx += 1.15) {
+      if (Math.random() > 0.25) {
+        this.crowdData.push({
+          x: sx,
+          y: 0,
+          z: -halfFenceL - 0.35,
+          phase: Math.random() * Math.PI * 2,
+        })
+      }
+    }
+    // Spettatori sopra i container di primo livello ai lati
+    for (const side of [-1, 1]) {
+      for (let sz = -6.2; sz <= 3.2; sz += 1.35) {
+        // Salta la zona centrale coperta dal container del 2° piano
+        if (sz > -4.1 && sz < 0.9) continue
+        this.crowdData.push({
+          x: side * sideX,
+          y: cH,
+          z: sz,
+          phase: Math.random() * Math.PI * 2,
+        })
+      }
+    }
+    this.buildCrowdInstances()
+
+    // 6. Tabellone segnapunti montato su traliccio portuale sopra i container
+    const boardZ = backZ - 0.2
+    const boardY = cH * 2 + 1.55
+    inkBox(0.28, 2.2, 0.28, 0x111111, -2.5, cH * 2 + 0.6, boardZ)
+    inkBox(0.28, 2.2, 0.28, 0x111111, 2.5, cH * 2 + 0.6, boardZ)
+    inkBox(6.8, 2.45, 0.42, 0x111111, 0, boardY, boardZ, 0.1)
+    buildScoreboardMesh(boardY, boardZ + 0.23)
+
+    // 7. Bitte d'ormeggio agli angoli, coni cantiere e bancali di legno
+    const bollardCorners = [
+      [-halfFenceW - 0.45, -halfFenceL + 0.45],
+      [halfFenceW + 0.45, -halfFenceL + 0.45],
+      [-halfFenceW - 0.45, halfFenceL - 0.45],
+      [halfFenceW + 0.45, halfFenceL - 0.45],
+    ]
+    for (const [bx, bz] of bollardCorners) {
+      // Base piastra
+      inkBox(0.56, 0.1, 0.56, 0x262626, bx, 0.05, bz, 0.03)
+      // Fusto bitta nero
+      const stem = withOutline(
+        new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.58, 12), flat(0x1f242d)),
+        1.1,
+      )
+      stem.position.set(bx, 0.36, bz)
+      this.group.add(stem)
+      // Testa larga della bitta giallo cantiere
+      const head = withOutline(
+        new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.22, 0.14, 12), flat(0xffe047)),
+        1.1,
+      )
+      head.position.set(bx, 0.68, bz)
+      this.group.add(head)
+    }
+
+    // Coni stradali arancioni vicino ai pali della rete
+    for (const s of [-1, 1]) {
+      const cx = s * (COURT.halfW + 0.95)
+      inkBox(0.36, 0.06, 0.36, 0xff6b57, cx, 0.03, 0.55, 0.02)
+      const cone = withOutline(
+        new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.46, 12), flat(0xff6b57)),
+        1.12,
+      )
+      cone.position.set(cx, 0.28, 0.55)
+      this.group.add(cone)
+    }
+
+    // Bancali (pallet) di legno impilati come panchine street
+    for (const [px, pz] of [
+      [COURT.halfW + 1.0, 2.9],
+      [COURT.halfW + 1.0, -2.9],
+    ]) {
+      inkBox(0.85, 0.16, 1.8, 0xd4a359, px, 0.08, pz, 0.03)
+      inkBox(0.85, 0.16, 1.8, 0xc69249, px, 0.26, pz, 0.03)
+    }
+
+    // 8. Grande gru portuale a portale sagomata sullo sfondo
+    const craneZ = -23.5
+    const craneX = -8.5
+    const craneColor = 0xff6b57
+
+    // Gambe a portale
+    inkBox(0.65, 13.5, 0.65, craneColor, craneX - 4.2, 6.75, craneZ, 0.08)
+    inkBox(0.65, 13.5, 0.65, craneColor, craneX + 4.2, 6.75, craneZ, 0.08)
+    inkBox(0.65, 13.5, 0.65, craneColor, craneX - 4.2, 6.75, craneZ - 3.2, 0.08)
+    inkBox(0.65, 13.5, 0.65, craneColor, craneX + 4.2, 6.75, craneZ - 3.2, 0.08)
+
+    // Traverse orizzontali
+    inkBox(9.6, 0.75, 0.7, craneColor, craneX, 8.8, craneZ, 0.08)
+    inkBox(9.6, 0.75, 0.7, craneColor, craneX, 8.8, craneZ - 3.2, 0.08)
+
+    // Braccio principale sbalzato sopra l'area portuale
+    inkBox(24.5, 1.05, 1.2, craneColor, craneX + 5.2, 13.8, craneZ - 1.6, 0.09)
+    // Cabina operatore vetrata + contrappeso
+    inkBox(2.2, 1.6, 1.8, 0xffe047, craneX - 5.8, 13.5, craneZ - 1.6, 0.07)
+    inkBox(1.8, 1.4, 1.5, 0x6ee2ff, craneX + 3.2, 12.6, craneZ - 1.6, 0.06)
+
+    // Tiranti superiori (A-frame)
+    inkBox(0.45, 3.8, 0.45, 0x111111, craneX, 15.8, craneZ - 1.6, 0.03)
+    const tieLeft = inkBox(10.5, 0.22, 0.22, 0x111111, craneX - 4.8, 15.8, craneZ - 1.6, 0.02)
+    tieLeft.rotation.z = 0.34
+    const tieRight = inkBox(14.5, 0.22, 0.22, 0x111111, craneX + 6.8, 15.6, craneZ - 1.6, 0.02)
+    tieRight.rotation.z = -0.24
+
+    // Cavi + spreader + container sospeso in aria
+    const hookX = craneX + 13.2
+    inkBox(0.1, 4.4, 0.1, 0x111111, hookX - 1.2, 11.2, craneZ - 1.6, 0.02)
+    inkBox(0.1, 4.4, 0.1, 0x111111, hookX + 1.2, 11.2, craneZ - 1.6, 0.02)
+    inkBox(4.4, 0.3, 1.8, 0xffe047, hookX, 8.9, craneZ - 1.6, 0.05)
+    addContainer(0x6ee2ff, hookX, 3.15, craneZ - 1.6, Math.PI / 2, 4.6)
   }
 
   private buildCrowdInstances() {

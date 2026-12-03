@@ -232,3 +232,64 @@ export function makeCheckerboardTexture() {
   tex.colorSpace = THREE.SRGBColorSpace
   return tex
 }
+
+// ── Texture lamiera grecata / nervature verticali container ──
+export function makeContainerTexture() {
+  const cv = document.createElement('canvas')
+  cv.width = 256
+  cv.height = 128
+  const g = cv.getContext('2d')!
+
+  g.fillStyle = '#FFFFFF'
+  g.fillRect(0, 0, cv.width, cv.height)
+
+  // Nervature verticali alternate luce/ombra
+  const ribs = 16
+  const rw = cv.width / ribs
+  for (let i = 0; i < ribs; i++) {
+    g.fillStyle = i % 2 === 0 ? 'rgba(0, 0, 0, 0.14)' : 'rgba(255, 255, 255, 0.16)'
+    g.fillRect(i * rw, 12, rw * 0.55, cv.height - 24)
+  }
+
+  // Cornice strutturale del container e cerniere/chiusure
+  g.strokeStyle = 'rgba(17, 17, 17, 0.45)'
+  g.lineWidth = 8
+  g.strokeRect(4, 4, cv.width - 8, cv.height - 8)
+
+  g.fillStyle = 'rgba(17, 17, 17, 0.35)'
+  g.fillRect(28, 12, 6, cv.height - 24)
+  g.fillRect(cv.width - 34, 12, 6, cv.height - 24)
+
+  const tex = new THREE.CanvasTexture(cv)
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
+}
+
+// ── Texture strisce diagonali giallo cantiere / nero ─────
+export function makeHazardStripeTexture() {
+  const cv = document.createElement('canvas')
+  cv.width = 128
+  cv.height = 128
+  const g = cv.getContext('2d')!
+
+  g.fillStyle = '#FFE047'
+  g.fillRect(0, 0, 128, 128)
+
+  g.fillStyle = '#111111'
+  for (let i = -128; i < 256; i += 32) {
+    g.beginPath()
+    g.moveTo(i, 0)
+    g.lineTo(i + 16, 0)
+    g.lineTo(i - 112, 128)
+    g.lineTo(i - 128, 128)
+    g.closePath()
+    g.fill()
+  }
+
+  const tex = new THREE.CanvasTexture(cv)
+  tex.wrapS = THREE.RepeatWrapping
+  tex.wrapT = THREE.RepeatWrapping
+  tex.repeat.set(12, 1)
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
+}

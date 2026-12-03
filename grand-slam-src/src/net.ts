@@ -13,7 +13,7 @@ export type Team = 'A' | 'B'
 export type ShotKind = 'normal' | 'lob' | 'drop' | 'smash' | 'super'
 export type Difficulty = 'easy' | 'normal' | 'pro'
 export type MatchLength = 'blitz' | 'standard' | 'tournament'
-export type StadiumId = 'arena' | 'rooftop' | 'arcade'
+export type StadiumId = 'arena' | 'rooftop' | 'arcade'| 'harbor'
 
 export const CPU_LEVELS: { id: Difficulty; label: string }[] = [
   { id: 'easy', label: 'Facile' },
@@ -31,6 +31,7 @@ export const STADIUMS: { id: StadiumId; label: string }[] = [
   { id: 'arena', label: '🏟️' },
   { id: 'rooftop', label: '🏙️' },
   { id: 'arcade', label: '🕹️' },
+  { id: 'harbor', label: '🚢' },
 ]
 
 export interface PlayerInfo {

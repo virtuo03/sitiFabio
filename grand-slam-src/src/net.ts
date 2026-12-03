@@ -13,6 +13,7 @@ export type Team = 'A' | 'B'
 export type ShotKind = 'normal' | 'lob' | 'drop' | 'smash' | 'super'
 export type Difficulty = 'easy' | 'normal' | 'pro'
 export type MatchLength = 'blitz' | 'standard' | 'tournament'
+export type StadiumId = 'arena' | 'rooftop' | 'arcade'
 
 export const CPU_LEVELS: { id: Difficulty; label: string }[] = [
   { id: 'easy', label: 'Facile' },
@@ -24,6 +25,12 @@ export const MATCH_LENGTHS: { id: MatchLength; label: string; desc: string }[] =
   { id: 'blitz', label: 'Lampo', desc: 'Tie-break 7 pt' },
   { id: 'standard', label: 'Standard', desc: '3 Game' },
   { id: 'tournament', label: 'Torneo', desc: '5 Game' },
+]
+
+export const STADIUMS: { id: StadiumId; label: string }[] = [
+  { id: 'arena', label: '🏟️' },
+  { id: 'rooftop', label: '🏙️' },
+  { id: 'arcade', label: '🕹️' },
 ]
 
 export interface PlayerInfo {
@@ -43,6 +50,7 @@ export interface Roster {
   players: RosterPlayer[]
   cpu?: Difficulty
   length?: MatchLength
+  stadium?: StadiumId
 }
 
 export interface StateMsg {

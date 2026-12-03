@@ -3,6 +3,7 @@ import { getChar } from '../characters'
 import {
   CPU_LEVELS,
   MATCH_LENGTHS,
+  STADIUMS,
   makeCode,
   openRoom,
   type Difficulty,
@@ -11,6 +12,7 @@ import {
   type Roster,
   type RosterPlayer,
   type ShotKind,
+  type StadiumId,
   type Team,
 } from '../net'
 import { Game } from './game'
@@ -62,6 +64,10 @@ export function startHost(root: HTMLElement) {
       <button id="muteBtn" class="chip" type="button">🔊 Audio</button>
       <div id="lobbySettings" class="lobby-settings-box">
         <div class="settings-title">⚙️ Impostazioni</div>
+        <div class="cpu-pick" id="stadiumPick" role="group" aria-label="Stadio">
+          <span>Stadio</span>
+          ${STADIUMS.map((s) => `<button type="button" data-stadium="${s.id}">${s.label}</button>`).join('')}
+        </div>
         <div class="cpu-pick" id="cpuPick" role="group" aria-label="Difficoltà CPU">
           <span>CPU</span>
           ${CPU_LEVELS.map((l) => `<button type="button" data-level="${l.id}">${l.label}</button>`).join('')}
@@ -143,7 +149,14 @@ export function startHost(root: HTMLElement) {
 
   const $ = <T extends HTMLElement>(id: string) => root.querySelector<T>('#' + id)!
 
-  const view = new View($('stage'))
+  const savedStadium = localStorage.getItem('gs-stadium')
+  let stadium: StadiumId = STADIUMS.some((s) => s.id === savedStadium) ? (savedStadium as StadiumId) : 'arena'
+  const savedCpu = localStorage.getItem('gs-cpu')
+  let cpu: Difficulty = CPU_LEVELS.some((l) => l.id === savedCpu) ? (savedCpu as Difficulty) : 'normal'
+  const savedLen = localStorage.getItem('gs-length')
+  let matchLength: MatchLength = MATCH_LENGTHS.some((m) => m.id === savedLen) ? (savedLen as MatchLength) : 'standard'
+
+  const view = new View($('stage'), stadium)
   const loading = createLoadingOverlay()
   void preloadCharacters((f) => loading.set(f)).finally(() => loading.done())
   QRCode.toCanvas($('qr') as HTMLCanvasElement, joinUrl, {
@@ -193,11 +206,6 @@ export function startHost(root: HTMLElement) {
   addEventListener('pointerdown', unlockAndPlayMusic, { once: true })
   addEventListener('keydown', unlockAndPlayMusic, { once: true })
 
-  const savedCpu = localStorage.getItem('gs-cpu')
-  let cpu: Difficulty = CPU_LEVELS.some((l) => l.id === savedCpu) ? (savedCpu as Difficulty) : 'normal'
-  const savedLen = localStorage.getItem('gs-length')
-  let matchLength: MatchLength = MATCH_LENGTHS.some((m) => m.id === savedLen) ? (savedLen as MatchLength) : 'standard'
-
   let phase: 'lobby' | 'playing' = 'lobby'
   let roster: RosterPlayer[] = []
   const teamOverrides = new Map<string, Team>()
@@ -214,7 +222,6 @@ export function startHost(root: HTMLElement) {
       .sort((a, b) => a.joinedAt - b.joinedAt)
       .slice(0, MAX_PLAYERS)
 
-    // Pulisce eventuali override di giocatori usciti
     const presentIds = new Set(list.map((p) => p.id))
     for (const key of teamOverrides.keys()) {
       if (!presentIds.has(key)) teamOverrides.delete(key)
@@ -241,7 +248,7 @@ export function startHost(root: HTMLElement) {
   }
 
   function sendRoster() {
-    const payload: Roster = { phase, players: roster, cpu, length: matchLength }
+    const payload: Roster = { phase, players: roster, cpu, length: matchLength, stadium }
     channel.send({ type: 'broadcast', event: 'roster', payload })
     if (game) channel.send({ type: 'broadcast', event: 'state', payload: game.stateMsg() })
   }
@@ -293,6 +300,9 @@ export function startHost(root: HTMLElement) {
       sound.play('kick', 0.55)
       view.triggerLobbyJuggle(me.id, me.team)
     })
+    .on('broadcast', { event: 'stadium' }, ({ payload }) => {
+      if (phase === 'lobby' && roster[0]?.id === payload.id) setStadium(payload.stadium)
+    })
     .on('broadcast', { event: 'cpu' }, ({ payload }) => {
       if (phase === 'lobby' && roster[0]?.id === payload.id) setCpu(payload.level)
     })
@@ -307,8 +317,18 @@ export function startHost(root: HTMLElement) {
     })
 
   function drawOptions() {
+    root.querySelectorAll<HTMLElement>('#stadiumPick button').forEach((b) => b.classList.toggle('sel', b.dataset.stadium === stadium))
     root.querySelectorAll<HTMLElement>('#cpuPick button').forEach((b) => b.classList.toggle('sel', b.dataset.level === cpu))
     root.querySelectorAll<HTMLElement>('#lenPick button').forEach((b) => b.classList.toggle('sel', b.dataset.length === matchLength))
+  }
+
+  function setStadium(id: StadiumId) {
+    if (!STADIUMS.some((s) => s.id === id) || id === stadium) return
+    stadium = id
+    localStorage.setItem('gs-stadium', stadium)
+    view.setStadium(stadium)
+    drawOptions()
+    sendRoster()
   }
 
   function setCpu(level: Difficulty) {
@@ -327,6 +347,9 @@ export function startHost(root: HTMLElement) {
     sendRoster()
   }
 
+  root.querySelectorAll<HTMLElement>('#stadiumPick button').forEach((b) =>
+    b.addEventListener('click', () => setStadium(b.dataset.stadium as StadiumId)),
+  )
   root.querySelectorAll<HTMLElement>('#cpuPick button').forEach((b) =>
     b.addEventListener('click', () => setCpu(b.dataset.level as Difficulty)),
   )
@@ -483,7 +506,6 @@ export function startHost(root: HTMLElement) {
         sound.play('win', 1)
         sound.play('whistle', 0.9)
         sound.play('crowd', 1)
-        // Mostra la scheda di riepilogo subito dopo lo slow-motion finale (1.6s)
         const endedGame = game
         setTimeout(() => {
           if (phase === 'playing' && game === endedGame) showMatchSummary(endedGame)
@@ -546,7 +568,6 @@ export function startHost(root: HTMLElement) {
       .join('')
     $('mpTag').classList.toggle('hidden', game.matchPoint() === null)
     const banner = $('banner')
-    // Nasconde il banner centrale quando si apre la scheda riepilogo fine partita
     const hideBanner = game.phase === 'ended' && summaryShown
     banner.textContent = game.message
     banner.classList.toggle('hidden', !game.message || hideBanner)
@@ -567,8 +588,6 @@ export function startHost(root: HTMLElement) {
     const dt = Math.min(0.05, (t - last) / 1000)
     last = t
     if (game && phase === 'playing') {
-      // Sotto-passi uguali di al massimo 1/120 s: la fisica si comporta allo stesso modo
-      // a 30, 60 o 144 fps, e senza il tremolio dei passi fissi non interpolati.
       const steps = Math.max(1, Math.ceil(dt / MAX_SIM_STEP - 1e-6))
       const h = dt / steps
       for (let i = 0; i < steps && !game.finished; i++) game.update(h)
@@ -614,7 +633,7 @@ function createLoadingOverlay() {
   const pct = el.querySelector<HTMLElement>('.ugoal-loading-pct')!
   let value = 0
   const set = (f: number) => {
-    value = Math.max(value, Math.min(1, f)) // la barra non torna mai indietro
+    value = Math.max(value, Math.min(1, f))
     bar.style.width = `${Math.round(value * 100)}%`
     pct.textContent = `${Math.round(value * 100)}%`
   }
